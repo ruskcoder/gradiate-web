@@ -33,7 +33,7 @@ import {
 } from '@/lib/constants';
 import { fetchAuthMethods, fetchDistrictDetails, login } from '@/lib/grades-api';
 import { useStore, homePath } from '@/lib/store';
-import { showWebNotificationsForUser, checkBlockedStatus } from '@/App';
+import { showWebNotificationsForUser } from '@/App';
 import MfaPrompt from '@/components/custom/mfa-prompt';
 
 const PLATFORM_LOGOS = {
@@ -362,7 +362,6 @@ export default function Login() {
     try {
       showWebNotificationsForUser(newUser, true);
     } catch (_) {}
-    await checkBlockedStatus(newUser);
 
     setMfaOpen(false);
     // Full load so no page keeps the previously active account's data in memory.
