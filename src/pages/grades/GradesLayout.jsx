@@ -17,7 +17,7 @@ import {
 import { useCurrentUser, useStore } from '@/lib/store'
 import { changeBadge } from '@/lib/insights'
 import { getClasses, getSingleClass } from '@/lib/grades-api'
-import { getLatestGradesLoad, getInitialTerm, getTermList, getTermTree, getHasSubterms, hasStorageData, addGradesLoad, reconstructAllInOneClassesFromHistory, reconstructClassDetailFromHistory, hasClassDetailInStorage } from '@/lib/grades-store'
+import { getStoredGradesView, isStoredAllInOne, getInitialTerm, getTermList, getTermTree, getHasSubterms, addGradesLoad, reconstructAllInOneClassesFromHistory, reconstructClassDetailFromHistory, hasClassDetailInStorage } from '@/lib/grades-store'
 import { transformGroupsToCategories } from '@/lib/utils'
 import { flatForest, pathToLabel, barsForPath, pathForTab } from '@/lib/term-tree'
 import { ChevronLeft, ChevronRight, GitCommitHorizontal, Loader2, HardDriveDownload } from 'lucide-react'
@@ -125,7 +125,8 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
               delete newState.initial;
               return newState;
             });
-            setStorageMode(prev => ({ ...prev, [chunk.term]: false }));
+            // All-in-one payloads refresh every tab, including the root tab flagged below.
+            setStorageMode(prev => allInOne ? {} : { ...prev, [chunk.term]: false });
             setLastLoadedDate(prev => ({ ...prev, [chunk.term]: new Date() }));
           } else {
             setClassesDataByTerm(prev => ({ ...prev, [term]: chunk.classes }));
@@ -252,7 +253,7 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
 
     if (!termToLoad) return;
 
-    const latestLoad = getLatestGradesLoad(termToLoad);
+    const latestLoad = getStoredGradesView(termToLoad);
 
     if (latestLoad) {
       if (isInitialLoad) {
@@ -263,9 +264,10 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
         const forest = termTree.length
           ? termTree
           : (storedTree.length ? storedTree : flatForest(getTermList()));
-        const allInOne = !!(hasSubterms || getHasSubterms());
+        const allInOne = isStoredAllInOne();
         setTermTree(forest);
-        setHasSubterms(allInOne);
+        setHasSubterms(!!(hasSubterms || getHasSubterms()));
+        apiTermRef.current = apiTermRef.current ?? termToLoad;
         setTerms(forest.map((n) => n.label));
         const path = pathToLabel(forest, termToLoad);
         const defaultPath = path.length ? path : [termToLoad];
@@ -415,7 +417,7 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
                         size="sm"
                         className="mt-3"
                         onClick={handleLoadFromStorage}
-                        disabled={!hasStorageData(loadingTerms.initial ? getInitialTerm() : currentTerm)}
+                        disabled={!getStoredGradesView(loadingTerms.initial ? getInitialTerm() : currentTerm)}
                       >
                         Load from Storage
                       </Button>

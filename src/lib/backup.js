@@ -104,6 +104,10 @@ export async function importBackup(file) {
             ? value.termList
             : [],
         history: mergeHistory(cur.history, value.history),
+        // Describes this device's own last load; a backup's could be out of step
+        // with the term list kept above.
+        lastClasses: cur.lastClasses,
+        lastLoadedAt: cur.lastLoadedAt,
       })
     } else {
       changeUserData(k, value)

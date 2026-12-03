@@ -11,6 +11,8 @@ export interface GradesStore {
   termTree: any[];
   currentTerms: string[];
   hasSubterms: boolean;
+  lastClasses?: any[] | undefined;
+  lastLoadedAt?: number | undefined;
   history: Record<
     string,
     Record<
@@ -84,8 +86,15 @@ export function reconstructClassesFromHistory(term: string): any[] {
  * categories (if any) ride along so a selected class can still show detail.
  */
 export function reconstructAllInOneClassesFromHistory(): any[] {
-  const { history } = getGradesStore();
+  const { history, lastClasses, lastLoadedAt = 0 } = getGradesStore();
   const byCourse: Record<string, any> = {};
+
+  // The last full payload decides which classes exist and which terms each is in
+  // session for; history then only adds detail and newer averages.
+  const hasSnapshot = !!lastClasses?.length;
+  for (const c of lastClasses ?? []) {
+    byCourse[`${c.course}|${c.name}`] = { ...c, averages: { ...c.averages } };
+  }
 
   for (const term in history) {
     const termHistory = history[term];
@@ -95,9 +104,15 @@ export function reconstructAllInOneClassesFromHistory(): any[] {
       const latest = entries[entries.length - 1];
       if (!latest) continue;
       const [course, name] = courseKey.split('|');
+      if (hasSnapshot && !byCourse[courseKey]) continue;
       const c = byCourse[courseKey] || { course, name, averages: {} };
-      if (latest.average !== undefined && latest.average !== null && latest.average !== '') {
-        c.averages[term] = latest.average;
+      const hasAverage =
+        latest.average !== undefined && latest.average !== null && latest.average !== '';
+      if (hasAverage) {
+        if (!hasSnapshot || latest.loadedAt > lastLoadedAt) c.averages[term] = latest.average;
+      } else if (!(term in c.averages)) {
+        // Stored but ungraded: keep the key, or the class is hidden for this term.
+        c.averages[term] = '';
       }
       // Carry the most recent detail snapshot so a selected class shows scores.
       if ((latest.scores && latest.scores.length) ||
@@ -147,6 +162,31 @@ export function getLatestGradesLoad(term: string): GradesLoad | null {
     loadedAt: latestLoadedAt,
     classes,
   };
+}
+
+/** True if the stored grades came from an all-in-one portal (Skyward/PowerSchool). */
+export function isStoredAllInOne(): boolean {
+  const s = getGradesStore();
+  return !!(s.lastClasses?.length || s.hasSubterms || s.termTree?.length);
+}
+
+/**
+ * What the Grades page can show for `term` offline. Unlike `getLatestGradesLoad`
+ * this also covers a term whose classes are all still ungraded.
+ */
+export function getStoredGradesView(term: string): GradesLoad | null {
+  if (!term) return null;
+  const { lastClasses, lastLoadedAt } = getGradesStore();
+  if (lastClasses?.length && lastLoadedAt) {
+    const inSession = lastClasses.filter((c) => c.averages && term in c.averages);
+    // Older history may still hold this term, but for classes no longer listed.
+    if (inSession.length === 0) return null;
+    return {
+      loadedAt: lastLoadedAt,
+      classes: inSession.map((c) => ({ ...c, average: c.averages[term] })),
+    };
+  }
+  return getLatestGradesLoad(term);
 }
 
 export function getGradesLoadHistory(term: string): GradesLoad[] {

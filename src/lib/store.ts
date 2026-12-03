@@ -120,6 +120,11 @@ export interface User {
     termTree: any[];
     currentTerms: string[];
     hasSubterms: boolean;
+    // Latest all-in-one payload (Skyward/PowerSchool), without assignment detail.
+    // History skips blank columns, so it alone can't tell which classes are in
+    // session for an ungraded term; "Load from Storage" reads this instead.
+    lastClasses?: any[];
+    lastLoadedAt?: number;
     history: Record<
       string,
       Record<
@@ -235,6 +240,18 @@ function mergeClassesIntoHistory(
   }
 
   return newHistory;
+}
+
+/** The `lastClasses` fields for a full load; cleared for per-term portals (HAC). */
+function snapshotAllInOneClasses(classes: any[]) {
+  const withAverages = (classes || []).filter(
+    (c) => c?.averages && typeof c.averages === 'object'
+  );
+  if (withAverages.length === 0) return { lastClasses: undefined, lastLoadedAt: undefined };
+  return {
+    lastClasses: withAverages.map(({ scores, categories, groups, ...rest }) => rest),
+    lastLoadedAt: Date.now(),
+  };
 }
 
 const DEFAULT_USER: User = {
@@ -360,6 +377,8 @@ interface UserStore {
     termTree: any[];
     currentTerms: string[];
     hasSubterms: boolean;
+    lastClasses?: any[] | undefined;
+    lastLoadedAt?: number | undefined;
     history: GradesHistory;
   };
   clearGradesStore: () => void;
@@ -646,6 +665,7 @@ export const useStore = create<UserStore>()(
                 currentTerms: meta?.currentTerms ?? prev.currentTerms ?? [],
                 hasSubterms: meta?.hasSubterms ?? prev.hasSubterms ?? false,
                 history: mergeClassesIntoHistory(prev.history, term, classes),
+                ...snapshotAllInOneClasses(classes),
               },
             } as User;
           }
@@ -727,6 +747,8 @@ export const useStore = create<UserStore>()(
           termTree: store.termTree ?? [],
           currentTerms: store.currentTerms ?? [],
           hasSubterms: store.hasSubterms ?? false,
+          lastClasses: store.lastClasses,
+          lastLoadedAt: store.lastLoadedAt,
           history: store.history,
         };
       },
