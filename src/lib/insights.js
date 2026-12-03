@@ -127,6 +127,7 @@ export function goalPlan(cls, target) {
 
 /** Every missing / zero assignment across classes, with the gain if turned in at 100%. */
 export function getMissingAssignments(classes) {
+  const seenIds = new Map()
   const out = []
   for (const cls of classes || []) {
     const scores = cls.scores || []
@@ -147,11 +148,14 @@ export function getMissingAssignments(classes) {
         )))
         if (after !== null && before !== null) gain = after - before
       }
+      const baseId = `${cls.key || courseKeyOf(cls)}|${s.name}|${s.dateDue || ''}`
+      const n = seenIds.get(baseId) ?? 0
+      seenIds.set(baseId, n + 1)
       out.push({
-        // `idx` disambiguates two assignments that share a name AND a due
-        // date (a "Daily Work" pair, say), which otherwise produced the same
-        // id and so duplicate React keys / colliding auto-todo sources.
-        id: `${cls.key || courseKeyOf(cls)}|${s.name}|${s.dateDue || ''}|${idx}`,
+        // Repeats of the same name AND due date get a counter so ids stay unique.
+        // Not the list index: that shifts whenever the portal adds an assignment,
+        // which would duplicate auto-todos.
+        id: n ? `${baseId}|${n}` : baseId,
         classKey: cls.key || courseKeyOf(cls),
         className: cls.name,
         name: s.name,

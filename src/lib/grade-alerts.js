@@ -48,6 +48,9 @@ export function syncMissingTodos() {
   const user = state.currentUser()
   if (!user?.autoTodoFromMissing) return
   const existing = new Set((user.todos || []).map((t) => t.source).filter(Boolean))
+  // Ids used to end in the assignment's list index; match those too, so todos
+  // saved under the old ids aren't added a second time.
+  for (const source of [...existing]) existing.add(source.replace(/\|\d+$/, ''))
   const { classes } = getCurrentClasses(user)
   for (const m of getMissingAssignments(classes)) {
     const source = `missing:${m.id}`
