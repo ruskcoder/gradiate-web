@@ -349,9 +349,11 @@ export default function FinalExamModern() {
     </Tooltip>
   )
 
+  // Picking a goal makes the final the answer (or, when exempting, the last
+  // term), so the goal always lands in the semester average.
   const pickTarget = (target) => {
+    calculateThis(exempt ? activeTerms[activeTerms.length - 1] : 'final')
     setTargetInput(String(target))
-    setLastTouched('target')
   }
 
   const toggleTerm = (t) =>
@@ -566,40 +568,24 @@ export default function FinalExamModern() {
                 Semester Average
               </span>
               {LETTER_TARGETS.map((l) => {
-                // The semester average is the answer right now, so a goal
-                // can't be typed into it.
-                const locked = auto === 'target'
                 const color = gradeAndColor(l.color, null, hideColors).bgColor
-                const button = (
+                return (
                   <button
+                    key={l.letter}
                     type="button"
-                    disabled={locked}
                     onClick={() => pickTarget(l.target)}
-                    title={locked ? undefined : `Goal: ${l.target}`}
-                    className={cn(
-                      'flex size-7 items-center justify-center rounded-sm border-2 text-sm font-bold text-white transition-colors',
-                      locked ? 'pointer-events-none bg-gray-400 opacity-50' : 'hover:brightness-95'
-                    )}
+                    title={`Goal: ${l.target}`}
+                    className="flex size-7 items-center justify-center rounded-sm border-2 text-sm font-bold text-white transition-colors hover:brightness-95"
                     style={{
-                      backgroundColor: locked ? undefined : color,
+                      backgroundColor: color,
                       borderColor:
-                        !locked && targetNum === l.target
+                        auto !== 'target' && targetNum === l.target
                           ? `color-mix(in srgb, ${color} 55%, black)`
                           : 'transparent',
                     }}
                   >
                     {l.letter}
                   </button>
-                )
-                if (!locked) return <React.Fragment key={l.letter}>{button}</React.Fragment>
-                // A disabled button fires no hover events, so the tooltip hangs off a wrapper.
-                return (
-                  <Tooltip key={l.letter}>
-                    <TooltipTrigger asChild>
-                      <span tabIndex={0} className="cursor-not-allowed rounded-sm">{button}</span>
-                    </TooltipTrigger>
-                    <TooltipContent>Cannot set a value that is being calculated</TooltipContent>
-                  </Tooltip>
                 )
               })}
             </div>
