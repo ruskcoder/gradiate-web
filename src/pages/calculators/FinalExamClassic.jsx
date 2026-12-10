@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react'
+import { useCurrentUser } from '@/lib/store'
 import { getClasses } from '@/lib/grades-api'
 import { getLatestGradesLoad, hasStorageData, getInitialTerm, getTermList } from '@/lib/grades-store'
 import { Spinner } from '@/components/ui/spinner'
@@ -22,8 +23,15 @@ import {
 } from "@/components/ui/resizable"
 import { X } from 'lucide-react'
 
+const avgString = (n, round) => (round ? String(Math.round(n)) : n.toFixed(2))
+
 /** The original calculator, kept for anyone who picks "Use old UI". */
 export default function FinalExamClassic() {
+  // "Round everything like HAC": term grades and averages are whole numbers, and
+  // a grade you NEED rounds up so it actually gets you there.
+  const roundHac = !!useCurrentUser()?.roundLikeHac
+  const avgOut = (n) => avgString(n, roundHac)
+  const needOut = (n) => (roundHac ? String(Math.ceil(n - 1e-9)) : n.toFixed(2))
 
   const [loadingInitial, setLoadingInitial] = React.useState(true)
   const [termList, setTermList] = React.useState([])
@@ -54,15 +62,15 @@ export default function FinalExamClassic() {
       const selectedClassData = initialClassesData[currentTerm].find(cls => cls.course === selectedClass)
       if (selectedClassData && selectedClassData.average !== undefined && selectedClassData.average !== '') {
         const classAverage = parseFloat(selectedClassData.average)
-        setTermAverages((prev) => ({ ...prev, [currentTerm]: classAverage.toFixed(2) }))
-        setCalculatorTermAverages((prev) => ({ ...prev, [currentTerm]: classAverage.toFixed(2) }))
+        setTermAverages((prev) => ({ ...prev, [currentTerm]: avgString(classAverage, roundHac) }))
+        setCalculatorTermAverages((prev) => ({ ...prev, [currentTerm]: avgString(classAverage, roundHac) }))
       } else {
         setTermAverages((prev) => ({ ...prev, [currentTerm]: '' }))
         setCalculatorTermAverages((prev) => ({ ...prev, [currentTerm]: '' }))
       }
       setCalculatedField(null)
     }
-  }, [selectedClass, currentTerm, initialClassesData])
+  }, [selectedClass, currentTerm, initialClassesData, roundHac])
 
   useEffect(() => {
     const fetchInitial = async () => {
@@ -99,8 +107,8 @@ export default function FinalExamClassic() {
               const firstClassData = chunk.classes[0]
               if (firstClassData && firstClassData.average !== undefined && firstClassData.average !== '') {
                 const classAverage = parseFloat(firstClassData.average)
-                setTermAverages({ [chunk.term]: classAverage.toFixed(2) })
-                setCalculatorTermAverages({ [chunk.term]: classAverage.toFixed(2) })
+                setTermAverages({ [chunk.term]: avgOut(classAverage) })
+                setCalculatorTermAverages({ [chunk.term]: avgOut(classAverage) })
               }
             }
           }
@@ -157,8 +165,8 @@ export default function FinalExamClassic() {
 
             if (selectedClassData && selectedClassData.average !== undefined && selectedClassData.average !== '') {
               const classAverage = parseFloat(selectedClassData.average)
-              setTermAverages((prev) => ({ ...prev, [term]: classAverage.toFixed(2) }))
-              setCalculatorTermAverages((prev) => ({ ...prev, [term]: classAverage.toFixed(2) }))
+              setTermAverages((prev) => ({ ...prev, [term]: avgOut(classAverage) }))
+              setCalculatorTermAverages((prev) => ({ ...prev, [term]: avgOut(classAverage) }))
             } else {
 
               setTermAverages((prev) => ({ ...prev, [term]: '' }))
@@ -193,8 +201,8 @@ export default function FinalExamClassic() {
 
         if (selectedClassData && selectedClassData.average !== undefined && selectedClassData.average !== '') {
           const classAverage = parseFloat(selectedClassData.average)
-          setTermAverages((prev) => ({ ...prev, [term]: classAverage.toFixed(2) }))
-          setCalculatorTermAverages((prev) => ({ ...prev, [term]: classAverage.toFixed(2) }))
+          setTermAverages((prev) => ({ ...prev, [term]: avgOut(classAverage) }))
+          setCalculatorTermAverages((prev) => ({ ...prev, [term]: avgOut(classAverage) }))
         } else {
           setTermAverages((prev) => ({ ...prev, [term]: '' }))
           setCalculatorTermAverages((prev) => ({ ...prev, [term]: '' }))
@@ -223,8 +231,8 @@ export default function FinalExamClassic() {
         const firstClassData = latestLoad.classes[0]
         if (firstClassData && firstClassData.average !== undefined && firstClassData.average !== '') {
           const classAverage = parseFloat(firstClassData.average)
-          setTermAverages({ [storedInitialTerm]: classAverage.toFixed(2) })
-          setCalculatorTermAverages({ [storedInitialTerm]: classAverage.toFixed(2) })
+          setTermAverages({ [storedInitialTerm]: avgOut(classAverage) })
+          setCalculatorTermAverages({ [storedInitialTerm]: avgOut(classAverage) })
         }
       }
 
@@ -295,7 +303,7 @@ export default function FinalExamClassic() {
         const validTermAvgs = termAvgValues.filter((v) => v !== null)
         const sumTerms = validTermAvgs.reduce((a, b) => a + b, 0)
         const avgTerms = sumTerms / validTermAvgs.length
-        setDesiredAverage(avgTerms.toFixed(2))
+        setDesiredAverage(avgOut(avgTerms))
         setCalculatedField('desired')
       } else {
 
@@ -308,7 +316,7 @@ export default function FinalExamClassic() {
         const termKey = sortedKeys[blankIndex]
         setCalculatorTermAverages((prev) => ({
           ...prev,
-          [termKey]: calculated.toFixed(2),
+          [termKey]: needOut(calculated),
         }))
         setCalculatedField(`term-${termKey}`)
       }
@@ -368,7 +376,7 @@ export default function FinalExamClassic() {
         const avgTerms = sumTerms / validTermAvgs.length
         const calculated =
           (avgTerms * totalWeight + finalExam * weight) / 100
-        setDesiredAverage(calculated.toFixed(2))
+        setDesiredAverage(avgOut(calculated))
         setCalculatedField('desired')
       } else if (finalExam === null) {
 
@@ -377,7 +385,7 @@ export default function FinalExamClassic() {
         const avgTerms = sumTerms / validTermAvgs.length
         const calculated =
           (desired * 100 - avgTerms * totalWeight) / weight
-        setFinalExamGrade(calculated.toFixed(2))
+        setFinalExamGrade(needOut(calculated))
         setCalculatedField('finalExam')
       } else {
 
@@ -391,7 +399,7 @@ export default function FinalExamClassic() {
         const termKey = sortedKeys[blankIndex]
         setCalculatorTermAverages((prev) => ({
           ...prev,
-          [termKey]: calculated.toFixed(2),
+          [termKey]: needOut(calculated),
         }))
         setCalculatedField(`term-${termKey}`)
       }
@@ -416,8 +424,9 @@ export default function FinalExamClassic() {
 
     if (validAverages.length === 0) return null
     const avg = validAverages.reduce((a, b) => a + b, 0) / validAverages.length
-    return avg.toFixed(2)
-  }, [termAverages, sortedTermKeys])
+    return avgOut(avg)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termAverages, sortedTermKeys, roundHac])
 
   return (
     <div className="space-y-8 flex flex-col">
@@ -462,7 +471,7 @@ export default function FinalExamClassic() {
                   const selectedClassData = cachedTermData[term]?.find(cls => cls.course === classValue)
                   next[term] =
                     selectedClassData && selectedClassData.average !== undefined && selectedClassData.average !== ''
-                      ? parseFloat(selectedClassData.average).toFixed(2)
+                      ? avgOut(parseFloat(selectedClassData.average))
                       : ''
                 })
                 setTermAverages((prev) => ({ ...prev, ...next }))

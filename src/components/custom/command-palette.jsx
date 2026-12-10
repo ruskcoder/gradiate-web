@@ -5,7 +5,7 @@ import { Search, FileText, GraduationCap, Settings as Cog } from 'lucide-react'
 import { sidebarData } from '@/components/layout/sidebar-data'
 import { useCurrentUser } from '@/lib/store'
 import { getCurrentClasses } from '@/lib/insights'
-import { formatGrade } from '@/lib/grade-display'
+import { formatGrade, numberDisplayFor } from '@/lib/grade-display'
 
 export const OPEN_COMMAND_PALETTE = 'open-command-palette'
 
@@ -54,7 +54,7 @@ export function CommandPalette() {
       ...flattenNav(sidebarData.navMain),
       { id: '/settings', label: 'Settings', hint: '', url: '/settings', icon: Cog },
     ]
-    const numberDisplay = user?.numberDisplay || 'decimal'
+    const numberDisplay = numberDisplayFor(user)
     const classes = open ? getCurrentClasses(user).classes.map((c) => ({
       id: `class:${c.key}`,
       label: c.name,

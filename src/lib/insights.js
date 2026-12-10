@@ -2,7 +2,7 @@
 // missing-work tracker, GPA projection and change alerts all read from here so
 // they work offline and never trigger extra network calls.
 
-import { GPA_CONFIGS, letterForGrade } from '@/lib/GPAConfigs'
+import { getGpaConfig, letterForGrade, weightedScaleFor } from '@/lib/GPAConfigs'
 
 export const courseKeyOf = (c) => `${c.course}|${c.name}`
 
@@ -171,7 +171,7 @@ export function getMissingAssignments(classes) {
 
 /** Pick the district's GPA scale the same way the GPA/Rank calculator does. */
 export function defaultGpaType(user) {
-  return user?.district?.toLowerCase().includes('cypress') ? 'cyFairWeighted' : 'katyWeighted'
+  return weightedScaleFor(user)
 }
 
 function letterFor(grade, labels) {
@@ -185,8 +185,10 @@ function guessType(name, types) {
   if (has('KAP') && /(kap|honors|\bpap\b|\bgt\b)/.test(n)) return 'KAP'
   if (has('K') && /(\bk\b|kap|honors|\bpap\b)/.test(n)) return 'K'
   if (has('DC') && /(dual|college)/.test(n)) return 'DC'
+  if (has('Advanced') && /(\bap\b|kap|honors|\bpap\b|\bgt\b|dual|college)/.test(n)) return 'Advanced'
   if (has('ACA')) return 'ACA'
   if (has('On Level')) return 'On Level'
+  if (has('Regular')) return 'Regular'
   return types[0]
 }
 
@@ -195,13 +197,15 @@ function guessType(name, types) {
  * the user set in the GPA/Rank calculator when available.
  */
 export function projectGpa(user, classes, gpaType = defaultGpaType(user)) {
-  const config = GPA_CONFIGS[gpaType]
+  const config = getGpaConfig(gpaType, user)
   if (!config) return null
   const types = Object.keys(config.classes).filter((t) => t !== '*')
+  const excluded = new Set(user?.gpaExcludedClasses || [])
   let sum = 0
   let count = 0
   for (const cls of classes || []) {
     if (cls.average === null || cls.average === undefined) continue
+    if (excluded.has(cls.key)) continue
     const letter = letterFor(cls.average, config.labels)
     if (!letter) continue
     const type = user?.courseTypesByCourseName?.[cls.name] || guessType(cls.name, types)

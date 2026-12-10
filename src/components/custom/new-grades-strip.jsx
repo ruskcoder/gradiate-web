@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { numberDisplayFor } from '@/lib/grade-display'
 import { useNavigate } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { useCurrentUser, useStore } from '@/lib/store'
@@ -45,7 +46,7 @@ function NewGradeCard({ cls, score }) {
   const user = useCurrentUser()
   const raw = score.percentage !== undefined && score.percentage !== null ? score.percentage : score.score
   const { grade, numericGrade, bgColor } = gradeAndColor(raw, score.badges, user?.hideColors ?? false)
-  const shown = displayGradeValue(grade, numericGrade, user?.numberDisplay ?? 'decimal')
+  const shown = displayGradeValue(grade, numericGrade, numberDisplayFor(user))
   // Letter display modes and the exempt "X" stay bare.
   const isPercent = /^-?\d+(\.\d+)?$/.test(shown)
 

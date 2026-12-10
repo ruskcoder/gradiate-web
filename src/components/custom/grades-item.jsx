@@ -14,7 +14,6 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
-import { Input } from "@/components/ui/input"
 import {
   Popover,
   PopoverContent,
@@ -26,8 +25,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useCurrentUser } from "@/lib/store"
-import { formatDecimal, formatGrade } from "@/lib/grade-display"
-import { Trash2, Edit, Save, Star } from 'lucide-react'
+import { formatDecimal, formatGrade, numberDisplayFor } from "@/lib/grade-display"
+import { Trash2, Star } from 'lucide-react'
 
 // Scrim overlaid on a colored grade chip so the "hide colors" primary tint (and
 // the card header) reads as a rich muted tone rather than a flat vivid block —
@@ -172,7 +171,7 @@ function NewAssignmentBadge() {
 export function GradesItem({ courseName, id, grade, variant, change }) {
   const currentUser = useCurrentUser()
   const hideColors = currentUser?.hideColors ?? false
-  const numberDisplay = currentUser?.numberDisplay ?? 'decimal'
+  const numberDisplay = numberDisplayFor(currentUser)
   const { grade: gradeValue, numericGrade, gradeColor, textColor, bgColor } = gradeAndColor(grade, null, hideColors)
   const displayGrade = displayGradeValue(gradeValue, numericGrade, numberDisplay)
   return variant === "card" ? (
@@ -242,7 +241,7 @@ export function ClassGradesList({ children }) {
 export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditPercentage, impactBadge, isNew = false }) {
   const currentUser = useCurrentUser()
   const hideColors = currentUser?.hideColors ?? false
-  const numberDisplay = currentUser?.numberDisplay ?? 'decimal'
+  const numberDisplay = numberDisplayFor(currentUser)
   const [isOpen, setIsOpen] = React.useState(false)
   const [isEditing, setIsEditing] = React.useState(false)
   const initialEditingValue = (() => {
@@ -296,12 +295,11 @@ export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditP
     setIsEditing(false)
   }
 
-  const handleEditClick = () => {
-    setIsEditing(true)
-    const p = scoreData.percentage
-    const s = (p === null || typeof p === 'undefined') ? '' : String(p).trim()
-    setEditingPercentage(s.endsWith('%') ? s.slice(0, -1) : s)
-  }
+  // What-If: the grade chip itself is the input (Canvas-style) — click, type,
+  // Enter or click away to apply, Escape to cancel.
+  const inlineEditable = scoreData.percentage !== undefined && !!onEditPercentage
+  const cancelInline = React.useRef(false)
+  const stop = (e) => e.stopPropagation()
 
   return (
     <div className="relative">
@@ -334,10 +332,47 @@ export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditP
                   {impactBadge > 0 ? '+' : ''}{impactBadge.toFixed(2)}
                 </Badge>
               )}
-              <span className={`relative overflow-hidden block font-semibold tracking-wide text-[1.35rem] ${textColor} text-center rounded-sm px-2 py-[2px] mr-[4px] min-w-[76px] ${gradeColor} ${scoreData.badges.includes('dropped') || scoreData.excluded ? 'line-through' : ''}`}>
-                {hideColors && <span aria-hidden className={`absolute inset-0 pointer-events-none ${GRADE_SCRIM}`} />}
-                <span className="relative z-1">{formattedGrade}</span>
-              </span>
+              {inlineEditable ? (
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={`Edit grade for ${assignmentName}`}
+                  title="Click to edit"
+                  value={isEditing ? editingPercentage : formattedGrade}
+                  onClick={stop}
+                  onPointerDown={stop}
+                  onFocus={(e) => {
+                    cancelInline.current = false
+                    setIsEditing(true)
+                    const p = scoreData.percentage
+                    const raw = (p === null || typeof p === 'undefined') ? '' : String(p).trim()
+                    setEditingPercentage(raw.endsWith('%') ? raw.slice(0, -1) : raw)
+                    const el = e.target
+                    requestAnimationFrame(() => el.select())
+                  }}
+                  onChange={(e) => {
+                    const v = e.target.value.trim()
+                    if (v === '' || /^-?\d{0,3}(\.\d{0,2})?$/.test(v)) setEditingPercentage(v)
+                  }}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                    if (e.key === 'Escape') { cancelInline.current = true; e.currentTarget.blur() }
+                  }}
+                  onBlur={() => {
+                    if (cancelInline.current) setIsEditing(false)
+                    else handleSavePercentage()
+                  }}
+                  className={`block font-semibold tracking-wide text-[1.35rem] ${textColor} text-center rounded-sm px-2 py-[2px] mr-[4px] w-[76px] outline-none cursor-text hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50 ${gradeColor} ${scoreData.badges.includes('dropped') || scoreData.excluded ? 'line-through' : ''}`}
+                />
+              ) : (
+                <span className={`relative overflow-hidden block font-semibold tracking-wide text-[1.35rem] ${textColor} text-center rounded-sm px-2 py-[2px] mr-[4px] min-w-[76px] ${gradeColor} ${scoreData.badges.includes('dropped') || scoreData.excluded ? 'line-through' : ''}`}>
+                  {hideColors && <span aria-hidden className={`absolute inset-0 pointer-events-none ${GRADE_SCRIM}`} />}
+                  <span className="relative z-1">{formattedGrade}</span>
+                </span>
+              )}
             </ItemActions>
           </div>
         </Item>
@@ -351,16 +386,6 @@ export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditP
                 Assignment details
               </p>
             </div>
-            {scoreData.percentage !== undefined && onEditPercentage && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={isEditing ? handleSavePercentage : handleEditClick}
-                className="ml-2 p-2"
-              >
-                {isEditing ? <Save className="w-4 h-4" /> : <Edit className="w-4 h-4" />}
-              </Button>
-            )}
           </div>
           <div className="grid gap-2">
             <div className="grid grid-cols-2 items-center gap-4">
@@ -390,20 +415,7 @@ export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditP
             {scoreData.percentage !== undefined && (
               <div className="grid grid-cols-2 items-center gap-4">
                 <span className="text-sm font-medium">Percentage:</span>
-                {isEditing ? (
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*\\.?[0-9]*"
-                    value={editingPercentage}
-                    onChange={(e) => setEditingPercentage(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSavePercentage() } }}
-                    className="h-8"
-                    placeholder={scoreData.percentage != "" ? formatDecimal(parseFloat(scoreData.percentage)) + "%" : ""}
-                  />
-                ) : (
-                  <span className="text-sm">{scoreData.percentage !== '' && scoreData.percentage !== null && typeof scoreData.percentage !== 'undefined' ? formatDecimal(parseFloat(scoreData.percentage)) + "%" : '···'}</span>
-                )}
+                <span className="text-sm">{scoreData.percentage !== '' && scoreData.percentage !== null && typeof scoreData.percentage !== 'undefined' ? formatDecimal(parseFloat(scoreData.percentage)) + "%" : '···'}</span>
               </div>
             )}
             {scoreData.weight !== undefined && (

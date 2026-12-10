@@ -24,10 +24,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Trash2, Plus, RotateCcw, Paperclip } from 'lucide-react'
-import { GPA_CONFIGS, letterForGrade } from '@/lib/GPAConfigs'
-import { useStore } from '@/lib/store'
+import { GPA_SCALE_OPTIONS, getGpaConfig, letterForGrade, weightedScaleFor } from '@/lib/GPAConfigs'
+import { useCurrentUser, useStore } from '@/lib/store'
+import { getCurrentClasses } from '@/lib/insights'
+import { CustomScaleDialog } from '@/components/custom/custom-scale-dialog'
 
 export default function GPARankCalculator() {
+  const user = useCurrentUser()
+  const [scaleOpen, setScaleOpen] = useState(false)
   const [loadingInitial, setLoadingInitial] = useState(true)
   const [courses, setCourses] = useState([])
   const [gpaType, setGpaType] = useState('katyWeighted')
@@ -57,10 +61,7 @@ export default function GPARankCalculator() {
         const currentUser = useStore.getState().currentUser()
 
         // Determine GPA type based on user's district
-        let gpaTypeToUse = 'katyWeighted'
-        if (currentUser?.district && currentUser.district.toLowerCase().includes('cypress')) {
-          gpaTypeToUse = 'cyFairWeighted'
-        }
+        const gpaTypeToUse = weightedScaleFor(currentUser)
 
         const data = await getTranscript()
         if (data.success && data.transcriptData) {
@@ -217,13 +218,13 @@ export default function GPARankCalculator() {
   }
 
   const getCourseTypes = () => {
-    const config = GPA_CONFIGS[gpaType]
+    const config = getGpaConfig(gpaType, user)
     if (!config) return []
     return Object.keys(config.classes).filter(type => type !== '*')
   }
 
   const gradeToLetter = (grade) => {
-    const labels = GPA_CONFIGS[gpaType]?.labels || {}
+    const labels = getGpaConfig(gpaType, user)?.labels || {}
 
     if (typeof grade === 'string' && Object.keys(labels).includes(grade.toUpperCase())) {
       return grade.toUpperCase()
@@ -241,7 +242,7 @@ export default function GPARankCalculator() {
     const letter = gradeToLetter(grade)
     if (!letter) return null
 
-    const config = GPA_CONFIGS[gpaType]
+    const config = getGpaConfig(gpaType, user)
     if (!config) return null
 
     const typeConfig = config.classes[courseType] || config.classes['*']
@@ -372,7 +373,7 @@ export default function GPARankCalculator() {
     if (gpaType === 'unweighted' && unweightedTranscriptGPA !== null) {
       return unweightedTranscriptGPA
     }
-    if ((gpaType === 'katyWeighted' || gpaType === 'cyFairWeighted') && transcriptGPA !== null) {
+    if (gpaType !== 'unweighted' && transcriptGPA !== null) {
       return transcriptGPA
     }
 
@@ -490,8 +491,39 @@ export default function GPARankCalculator() {
   const parsedUserGPA = parseFloat(userRankGPA)
   const userGPANum = Number.isFinite(parsedUserGPA) ? parsedUserGPA : null
   const predictedRank = userGPANum !== null ? predictRank(userGPANum) : null
-  const weightedButtonText = defaultGPAType === 'cyFairWeighted' ? 'Weighted - Cy-Fair ISD' : 'Weighted - Katy ISD'
-  const isWeightedSelected = gpaType === 'katyWeighted' || gpaType === 'cyFairWeighted'
+  const isWeightedSelected = gpaType !== 'unweighted'
+
+  const pickScale = (id) => {
+    setDefaultGPAType(id)
+    setGpaType(id)
+    useStore.getState().changeUserData('gpaScale', id)
+  }
+
+  // What-if: drop this term's classes in as editable rows at their current
+  // averages, so changing one shows what it does to the GPA.
+  const addCurrentClasses = () => {
+    const current = getCurrentClasses(user).classes.filter((c) => c.average !== null)
+    const existing = new Set(courses.filter((c) => c.source === 'custom').map((c) => c.courseName))
+    let id = nextCustomUniqueId(courses)
+    const added = current
+      .filter((c) => !existing.has(c.name))
+      .map((c) => ({
+        id,
+        uniqueId: `c-${id++}`,
+        source: 'custom',
+        courseCode: '',
+        courseName: c.name,
+        grade: String(Math.round(c.average * 100) / 100),
+        credit: 1,
+        type: user?.courseTypesByCourseName?.[c.name] || '',
+        isDeleted: false,
+      }))
+    if (!added.length) return
+    const updated = [...added, ...courses]
+    setCourses(updated)
+    persistCustomCourses(updated)
+    setNextCourseId(id)
+  }
 
   return (
     <div className="space-y-8 flex flex-col">
@@ -519,7 +551,7 @@ export default function GPARankCalculator() {
                 onClick={() => setGpaType(defaultGPAType)}
                 className="flex-1 border"
               >
-                {weightedButtonText}
+                Weighted
               </Button>
               <Button
                 variant={gpaType === 'unweighted' ? 'default' : 'outline'}
@@ -528,14 +560,27 @@ export default function GPARankCalculator() {
               >
                 Unweighted
               </Button>
-              <Button
-                variant="outline"
-                disabled
-                className="flex-1 border"
-              >
-                Custom
-              </Button>
             </div>
+
+            {isWeightedSelected && (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Scale</span>
+                <Select value={defaultGPAType} onValueChange={pickScale}>
+                  <SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {GPA_SCALE_OPTIONS.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {defaultGPAType === 'custom' && (
+                  <Button size="sm" variant="ghost" className="h-8" onClick={() => setScaleOpen(true)}>
+                    Edit scale
+                  </Button>
+                )}
+              </div>
+            )}
+            <CustomScaleDialog open={scaleOpen} onOpenChange={setScaleOpen} />
 
             <div className="flex flex-col gap-2 w-full">
 
@@ -646,6 +691,9 @@ export default function GPARankCalculator() {
               >
                 <Plus size={16} className="mr-1" />
                 Add Course
+              </Button>
+              <Button variant="ghost" size="sm" onClick={addCurrentClasses} className="w-full text-muted-foreground">
+                Add this term's classes (what-if)
               </Button>
 
 

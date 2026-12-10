@@ -9,6 +9,20 @@ export function formatDecimal(value) {
   return Math.abs(rounded) >= 100 ? value.toFixed(1) : rounded.toFixed(2);
 }
 
+/**
+ * The display mode to use for `user`. "Round like HAC" forces whole numbers
+ * everywhere a decimal would otherwise show; letter modes are left alone.
+ */
+export function numberDisplayFor(user) {
+  const mode = user?.numberDisplay || 'decimal'
+  return user?.roundLikeHac && mode === 'decimal' ? 'rounded' : mode
+}
+
+/** HAC rounds half up (89.5 → 90); Math.round does the same for positives. */
+export function hacRound(value) {
+  return Math.round(value)
+}
+
 export function formatGrade(grade, displayMode = 'decimal') {
   if (grade === null || grade === undefined || grade === '') {
     return '···';

@@ -11,12 +11,12 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { gradeAndColor, ClassGradesList, ClassGradesItem } from '@/components/custom/grades-item';
 import { categoryColor } from '@/components/custom/grades-stats';
-import { formatGrade } from '@/lib/grade-display';
+import { formatGrade, numberDisplayFor } from '@/lib/grade-display';
 import { useCurrentUser } from '@/lib/store';
 
 export const TimelinePage = ({ selectedGrade, term }) => {
   const currentUser = useCurrentUser();
-  const numberDisplay = currentUser?.numberDisplay ?? 'decimal';
+  const numberDisplay = numberDisplayFor(currentUser);
   const navigate = useNavigate();
 
   const { events: timelineEvents, courseHistory } = useMemo(() => {

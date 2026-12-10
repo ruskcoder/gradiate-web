@@ -10,12 +10,14 @@ import {
 } from '@/components/ui/collapsible';
 import { Plus, Trash2, ChevronDown } from 'lucide-react';
 import AddTodoDialog from './add-todo-dialog';
+import { getCurrentClasses } from '@/lib/insights';
 
 export default function TodoList() {
   const user = useCurrentUser();
   const { toggleTodoComplete, removeTodo } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [completedOpen, setCompletedOpen] = useState(false);
   const [animatingTodos, setAnimatingTodos] = useState(new Set());
   // Completion animations are deferred with setTimeout; without this the timers
@@ -30,6 +32,17 @@ export default function TodoList() {
   );
 
   const todos = user?.todos || [];
+  const classNames = useMemo(() => {
+    const map = {};
+    for (const c of getCurrentClasses(user).classes) map[c.key] = c.name;
+    return map;
+  }, [user]);
+
+  const openEditor = (e, todo) => {
+    e.stopPropagation();
+    setEditing(todo);
+    setIsDialogOpen(true);
+  };
 
   const filteredTodos = useMemo(() => {
     return todos.filter((todo) =>
@@ -125,7 +138,7 @@ export default function TodoList() {
         <h2 className="text-2xl font-semibold">Todo List</h2>
         <Button
           size="sm"
-          onClick={() => setIsDialogOpen(true)}
+          onClick={() => { setEditing(null); setIsDialogOpen(true); }}
           className="gap-2 cursor-pointer"
           variant="outline"
         >
@@ -170,11 +183,11 @@ export default function TodoList() {
                       onClick={(e) => e.stopPropagation()}
                       className="flex-shrink-0 cursor-pointer"
                     />
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-0" onClick={(e) => openEditor(e, todo)} title="Edit task">
                       <p className="text-sm font-medium break-words">{todo.title}</p>
-                      {todo.dueDate && (
-                        <p className="text-xs text-muted-foreground">
-                          {formatTime(todo.dueDate)}
+                      {(todo.dueDate || classNames[todo.classKey]) && (
+                        <p className="text-xs text-muted-foreground truncate">
+                          {[formatTime(todo.dueDate), classNames[todo.classKey]].filter(Boolean).join(' · ')}
                         </p>
                       )}
                     </div>
@@ -242,7 +255,7 @@ export default function TodoList() {
         </Collapsible>
       )}
 
-      <AddTodoDialog open={isDialogOpen} onOpenChange={setIsDialogOpen} />
+      <AddTodoDialog open={isDialogOpen} onOpenChange={setIsDialogOpen} todo={editing} />
     </>
   );
 }

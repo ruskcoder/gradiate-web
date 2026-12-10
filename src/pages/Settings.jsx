@@ -245,7 +245,22 @@ export default function Settings() {
             </div>
           </div>
 
-          <div className="mt-6 flex items-center gap-2">
+          <div className="mt-6 flex items-start gap-2">
+            <Checkbox
+              id="round-like-hac"
+              checked={!!user.roundLikeHac}
+              onCheckedChange={(checked) => changeUserData('roundLikeHac', !!checked)}
+            />
+            <div className="grid gap-1">
+              <Label htmlFor="round-like-hac" className="cursor-pointer">Round everything like HAC</Label>
+              <p className="text-xs text-muted-foreground max-w-md">
+                Shows whole numbers everywhere and works out semester averages from rounded
+                term grades, so what you see matches the gradebook (an 88.67 shows as 89).
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center gap-2">
             <Checkbox
               id="hide-colors"
               checked={!!user.hideColors}

@@ -95,7 +95,15 @@ export function parseGrade(v) {
  * number or null per term; the unknown term's own slot is ignored. Returns null
  * when something it needs is missing.
  */
-export function solve({ terms, final, target, weight, exempt, unknown }) {
+export function solve({ terms: rawTerms, final, target, weight, exempt, unknown, round = false }) {
+  // HAC rounding: every term grade is a whole number before it's averaged, the
+  // semester grade rounds half up, and a grade you NEED rounds up (an 87.2
+  // needed means 88 — 87 falls short).
+  const terms = round ? rawTerms.map((v) => (v === null ? null : Math.round(v))) : rawTerms
+  const out = (v, kind) => {
+    if (!round || v === null || !Number.isFinite(v)) return v
+    return kind === 'need' ? Math.ceil(v - 1e-9) : Math.round(v)
+  }
   const n = terms.length
   if (n === 0) return null
   const w = exempt ? 0 : weight
@@ -106,25 +114,30 @@ export function solve({ terms, final, target, weight, exempt, unknown }) {
     if (!exempt && final === null) return null
     const others = terms.filter((_, i) => i !== unknown)
     if (others.some((v) => v === null)) return null
-    const neededMean = exempt ? target : (target * 100 - final * w) / (100 - w)
-    return neededMean * n - others.reduce((a, b) => a + b, 0)
+    // Under HAC rounding a target of 90 (or the 89.5 "A" cutoff) is met by
+    // anything that rounds to 90, i.e. 89.5.
+    const goal = round ? Math.ceil(target - 1e-9) - 0.5 : target
+    const neededMean = exempt ? goal : (goal * 100 - final * w) / (100 - w)
+    return out(neededMean * n - others.reduce((a, b) => a + b, 0), 'need')
   }
 
   if (terms.some((v) => v === null)) return null
   const mean = terms.reduce((a, b) => a + b, 0) / n
 
   if (unknown === 'target') {
-    if (exempt) return mean
+    if (exempt) return out(mean, 'avg')
     if (final === null) return null
-    return (mean * (100 - w) + final * w) / 100
+    return out((mean * (100 - w) + final * w) / 100, 'avg')
   }
 
   // unknown === 'final'
   if (exempt || target === null || w === 0) return null
-  return (target * 100 - mean * (100 - w)) / w
+  const goal = round ? Math.ceil(target - 1e-9) - 0.5 : target
+  return out((goal * 100 - mean * (100 - w)) / w, 'need')
 }
 
-/** Format a solved number for a pill. */
-export function fmt(n) {
-  return n === null || n === undefined || !Number.isFinite(n) ? '' : n.toFixed(2)
+/** Format a solved number for a pill; whole numbers under HAC rounding. */
+export function fmt(n, round = false) {
+  if (n === null || n === undefined || !Number.isFinite(n)) return ''
+  return round ? String(Math.round(n)) : n.toFixed(2)
 }

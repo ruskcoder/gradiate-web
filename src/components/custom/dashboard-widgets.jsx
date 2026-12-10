@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Bell, Target, AlertTriangle, GraduationCap, Lock } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bell, Target, AlertTriangle, GraduationCap, Lock, SlidersHorizontal } from 'lucide-react'
 import { PinPromptDialog, usePrivacyLock } from '@/components/custom/pin-gate'
 import { useCurrentUser, useStore } from '@/lib/store'
-import { formatGrade } from '@/lib/grade-display'
+import { formatGrade, numberDisplayFor } from '@/lib/grade-display'
 import { getTranscript } from '@/lib/grades-api'
 import {
   getMissingAssignments,
@@ -11,11 +11,12 @@ import {
   projectGpa,
   combineWithTranscript,
   defaultGpaType,
+  goalPlan,
 } from '@/lib/insights'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- goals removed, kept for restore
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Select,
@@ -77,11 +78,44 @@ export function GpaWidget({ classes }) {
     }
   }
 
+  const changeUserData = useStore((s) => s.changeUserData)
+  const excluded = new Set(user?.gpaExcludedClasses || [])
+  const toggleExcluded = (key, include) => {
+    const next = new Set(excluded)
+    if (include) next.delete(key)
+    else next.add(key)
+    changeUserData('gpaExcludedClasses', [...next])
+  }
+  const classPicker = classes.length > 0 && (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="icon" variant="ghost" className="size-7" title="Choose classes">
+          <SlidersHorizontal className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72">
+        <p className="text-sm font-medium mb-1">Count in GPA</p>
+        <p className="text-xs text-muted-foreground mb-3">Untick classes that don't earn high school credit.</p>
+        <div className="flex flex-col gap-2 max-h-72 overflow-y-auto">
+          {classes.map((c) => (
+            <label key={c.key} className="flex items-center gap-2 text-sm cursor-pointer">
+              <Checkbox
+                checked={!excluded.has(c.key)}
+                onCheckedChange={(v) => toggleExcluded(c.key, !!v)}
+              />
+              <span className="truncate">{c.name}</span>
+            </label>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+
   const { locked } = usePrivacyLock()
   const [promptOpen, setPromptOpen] = useState(false)
   if (locked) {
     return (
-      <Widget title="GPA Projection" icon={GraduationCap}>
+      <Widget title="GPA" icon={GraduationCap}>
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground flex items-center gap-2">
             <Lock className="size-4" /> Locked with your privacy PIN.
@@ -98,33 +132,39 @@ export function GpaWidget({ classes }) {
     : null
 
   return (
-    <Widget title="GPA Projection" icon={GraduationCap}>
+    <Widget title="GPA" icon={GraduationCap} action={classPicker}>
       {!weighted ? (
         <Empty>Load your grades once to see a projection.</Empty>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <p className="text-xs text-muted-foreground">This term (weighted)</p>
+              <p className="text-xs text-muted-foreground">Weighted</p>
               <p className="text-3xl font-bold tabular-nums">{weighted.gpa.toFixed(3)}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">This term (unweighted)</p>
+              <p className="text-xs text-muted-foreground">Unweighted</p>
               <p className="text-3xl font-bold tabular-nums">{unweighted ? unweighted.gpa.toFixed(3) : '—'}</p>
             </div>
           </div>
           {cumulative !== null ? (
             <p className="text-sm">
               Cumulative if grades hold: <span className="font-semibold tabular-nums">{cumulative.toFixed(4)}</span>
-              <span className="text-muted-foreground"> (transcript {transcript.weighted?.toFixed(4)})</span>
+              <span className="text-muted-foreground"> (now {transcript.weighted?.toFixed(4)})</span>
             </p>
           ) : (
-            <Button variant="outline" size="sm" onClick={loadTranscript} disabled={loading}>
-              {loading ? 'Loading transcript…' : 'Include transcript for cumulative GPA'}
-            </Button>
+            <button
+              type="button"
+              onClick={loadTranscript}
+              disabled={loading}
+              className="self-start text-sm text-muted-foreground hover:text-foreground disabled:opacity-60"
+            >
+              {loading ? 'Loading transcript…' : 'Show cumulative GPA →'}
+            </button>
           )}
           <p className="text-xs text-muted-foreground">
-            Based on {weighted.count} classes. Course types come from the GPA/Rank calculator.
+            This term, if grades hold · {weighted.count} classes ·{' '}
+            <Link to="/calculators/gpa-rank" className="hover:underline">Scale & course types</Link>
           </p>
         </>
       )}
@@ -132,7 +172,6 @@ export function GpaWidget({ classes }) {
   )
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- goals removed, kept for restore
 function GoalEditor({ cls, goal }) {
   const changeUserData = useStore((s) => s.changeUserData)
   const user = useCurrentUser()
@@ -146,6 +185,8 @@ function GoalEditor({ cls, goal }) {
     else delete goals[cls.key]
     changeUserData('goals', goals)
   }
+  const target = parseFloat(goal)
+  const plan = Number.isFinite(target) && cls.average !== null && cls.average < target ? goalPlan(cls, target) : []
   return (
     <div className="grid gap-2">
       <p className="text-sm font-medium">Goal for {cls.name}</p>
@@ -158,15 +199,26 @@ function GoalEditor({ cls, goal }) {
         <Button size="sm" variant="outline" onClick={() => { setValue('79.5'); save('79.5') }}>B</Button>
         <Button size="sm" variant="ghost" onClick={() => { setValue(''); save('') }}>Clear</Button>
       </div>
+      {plan.length > 0 && (
+        <div className="text-xs text-muted-foreground space-y-0.5 pt-1">
+          {plan.slice(0, 3).map((p) => (
+            <p key={p.category} className="flex justify-between gap-2">
+              <span className="truncate">Next {p.category}</span>
+              <span className="tabular-nums">
+                {p.needed <= 0 ? 'already there' : p.needed > 100 ? `${p.needed.toFixed(0)}% (tough)` : `${p.needed.toFixed(0)}%`}
+              </span>
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
 export function ClassesWidget({ classes }) {
   const user = useCurrentUser()
-  // Goals removed.
-  // const goals = user?.goals || {}
-  const numberDisplay = user?.numberDisplay || 'decimal'
+  const goals = user?.goals || {}
+  const numberDisplay = numberDisplayFor(user)
 
   return (
     <Widget
@@ -179,12 +231,11 @@ export function ClassesWidget({ classes }) {
       ) : (
         <div className="flex flex-col divide-y">
           {classes.map((cls) => {
-            // Goals removed.
-            // const goal = goals[cls.key]
-            // const belowGoal = goal !== undefined && cls.average !== null && cls.average < goal
+            const goal = goals[cls.key]
+            const belowGoal = goal !== undefined && cls.average !== null && cls.average < goal
             const atRisk = cls.average !== null && cls.average < 70
             return (
-              <div key={cls.key} className="flex items-center gap-3 py-2">
+              <div key={cls.key} className="group flex items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium truncate flex items-center gap-1">
                     {atRisk && <AlertTriangle className="size-4 text-red-500 shrink-0" />}
@@ -198,22 +249,20 @@ export function ClassesWidget({ classes }) {
                     {Math.abs(cls.delta).toFixed(2)}
                   </span>
                 )}
-                {/* Goals removed.
                 <Popover>
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className={`text-xs rounded px-2 py-1 border tabular-nums ${belowGoal ? 'border-red-400 text-red-600' : 'text-muted-foreground'}`}
+                      className={`text-xs rounded px-1.5 py-0.5 tabular-nums hover:bg-muted ${belowGoal ? 'text-red-600' : 'text-muted-foreground'} ${goal === undefined ? 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100' : ''}`}
                       title="Set goal"
                     >
-                      {goal !== undefined ? `Goal ${goal}` : 'Set goal'}
+                      {goal !== undefined ? `Goal ${goal}` : <Target className="size-3.5" />}
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="w-64">
                     <GoalEditor cls={cls} goal={goal} />
                   </PopoverContent>
                 </Popover>
-                */}
                 <span className="font-semibold tabular-nums w-14 text-right">{formatGrade(cls.average, numberDisplay)}</span>
               </div>
             )

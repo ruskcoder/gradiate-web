@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import MainLayout from '@/components/layout/MainLayout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
+import CalendarPage from './pages/Calendar';
 import Grades from './pages/grades/Grades';
 import Settings from './pages/Settings';
 import Attendance from './pages/academics/Attendance';
@@ -136,6 +137,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/grades" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
+          <Route path="/calendar" element={<ProtectedRoute><CalendarPage /></ProtectedRoute>} />
           <Route path="/grades/whatif" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
           <Route path="/statistics/history" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
           <Route path="/statistics/timeline" element={<ProtectedRoute><Grades /></ProtectedRoute>} />

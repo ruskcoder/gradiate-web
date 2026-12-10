@@ -1,4 +1,5 @@
 import React from "react"
+import { numberDisplayFor } from '@/lib/grade-display'
 import {
   Item,
   ItemActions,
@@ -31,7 +32,7 @@ export const categoryColor = (category) => {
 
 export function RingGradeStat({ grade, whatif = false, whatifGrade = null }) {
   const currentUser = useCurrentUser()
-  const numberDisplay = currentUser?.numberDisplay ?? 'decimal'
+  const numberDisplay = numberDisplayFor(currentUser)
   const numeric = parseFloat(grade)
   const displayGrade = formatGrade(numeric, numberDisplay)
   return (
@@ -78,7 +79,7 @@ export function CategoryGradeList({ children }) {
 
 export function CategoryGradeStat({ categoryData }) {
   const currentUser = useCurrentUser()
-  const numberDisplay = currentUser?.numberDisplay ?? 'decimal'
+  const numberDisplay = numberDisplayFor(currentUser)
   const categoryName = categoryData.category || Object.keys(categoryData)[0]
   const data = typeof categoryData.category === 'string' ? categoryData : categoryData[categoryName]
 

@@ -22,6 +22,23 @@ export interface TodoItem {
   // Set on todos created automatically (e.g. from a missing assignment) so they
   // can be deduped against later refreshes. Absent on user-created todos.
   source?: string;
+  // Optional class this task belongs to, keyed `${course}|${name}`.
+  classKey?: string;
+  // Free-form notes shown under the title.
+  notes?: string;
+}
+
+/** A user-defined GPA scale: letter bands plus points per course type. */
+export interface CustomGpaScale {
+  labels: Record<string, string>;
+  classes: Record<string, Record<string, number>>;
+}
+
+/** A date the dashboard counts down to (a break, a holiday, a test). */
+export interface Countdown {
+  id: string;
+  name: string;
+  date: string; // YYYY-MM-DD
 }
 
 /** One class whose grade moved (or got new assignments) since it was last opened. */
@@ -86,6 +103,9 @@ export interface User {
   // Show the original Final Exam calculator instead of the redesigned one.
   finalExamClassicUi?: boolean;
   numberDisplay?: 'decimal' | 'rounded' | 'letter' | 'letter+';
+  // Round every grade to a whole number the way HAC does, including the term
+  // grades that feed a computed semester average.
+  roundLikeHac?: boolean;
   animationsEnabled?: boolean;
   bellSchedules: BellSchedule[];
   lastLogin: Date | null;
@@ -97,6 +117,17 @@ export interface User {
   shortcuts: Shortcut[];
   // Target average per class, keyed `${course}|${name}`.
   goals: Record<string, number>;
+  // Which GPA scale projections use: a GPA_CONFIGS key or 'custom'. Empty means
+  // "pick from the district".
+  gpaScale?: string;
+  customGpaScale?: CustomGpaScale | null;
+  // Current classes left out of the dashboard GPA, keyed `${course}|${name}`.
+  gpaExcludedClasses?: string[];
+  // Dashboard widget order and the ones the user hid.
+  dashboardLayout?: { order: string[]; hidden: string[] };
+  countdowns?: Countdown[];
+  // The advisory / enrichment class picked from the schedule.
+  advisory?: { description: string; teacher: string; room: string; periods: string; days: string } | null;
   // Free-form notes per class, keyed `${course}|${name}`.
   classNotes: Record<string, string>;
   alertSettings: AlertSettings;
@@ -280,6 +311,7 @@ const DEFAULT_USER: User = {
   finalExamWeight: 15,
   finalExamClassicUi: false,
   numberDisplay: 'decimal',
+  roundLikeHac: false,
   animationsEnabled: true,
   bellSchedules: [],
   lastLogin: null,
@@ -293,6 +325,11 @@ const DEFAULT_USER: User = {
   todos: [],
   shortcuts: [],
   goals: {},
+  gpaScale: '',
+  customGpaScale: null,
+  gpaExcludedClasses: [],
+  dashboardLayout: { order: [], hidden: [] },
+  countdowns: [],
   classNotes: {},
   alertSettings: {
     browserNotifications: false,

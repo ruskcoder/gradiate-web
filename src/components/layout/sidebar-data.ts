@@ -9,7 +9,8 @@ import {
   FileCheck,
   ClipboardList,
   Users,
-  ChartLine
+  ChartLine,
+  CalendarDays
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
@@ -37,6 +38,12 @@ export const sidebarData: SidebarData = {
       title: "Grades",
       url: "/grades",
       icon: GraduationCap,
+      isActive: false,
+    },
+    {
+      title: "Calendar",
+      url: "/calendar",
+      icon: CalendarDays,
       isActive: false,
     },
     {
