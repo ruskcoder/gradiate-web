@@ -7,6 +7,7 @@ import {
 import { useStore } from '@/lib/store';
 import { CommandPalette } from '@/components/custom/command-palette';
 import { SponsorModal } from '@/components/custom/sponsor-modal';
+import { FeedbackModal } from '@/components/custom/feedback-modal';
 import { useBackgroundRefresh } from '@/hooks/use-background-refresh';
 
 export default function MainLayout({ children }) {
@@ -29,6 +30,7 @@ export default function MainLayout({ children }) {
         </SidebarInset>
         <CommandPalette />
         <SponsorModal />
+        <FeedbackModal />
       </SidebarProvider>}
     </>
   );
