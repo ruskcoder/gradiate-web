@@ -22,10 +22,11 @@ import { transformGroupsToCategories } from '@/lib/utils'
 import { flatForest, pathToLabel, barsForPath, pathForTab } from '@/lib/term-tree'
 import { ChevronLeft, ChevronRight, GitCommitHorizontal, Loader2, HardDriveDownload } from 'lucide-react'
 import { ClassHeaderActions } from '@/components/custom/class-extras'
+import { SlidingIndicator } from '@/components/custom/sliding-indicator'
 
-// Matches the CSS `ease` used across the app so the reveal curve is identical
+// Matches --ease-smooth (assets/css/motion.css) so the reveal curve is identical
 // to the rest of the UI.
-const TERM_EASE = [0.25, 0.1, 0.25, 1]
+const TERM_EASE = [0.22, 1, 0.36, 1]
 // Staggered fade-up reveal for the grade list/cards, mirroring the mobile
 // cascade — each item rises a few px into place a beat after the previous. The
 // small y drift is clipped by the `overflow-hidden` stage wrapper below so it
@@ -36,7 +37,7 @@ const gradesListContainer = {
 }
 const gradeItemVariants = {
   hidden: { opacity: 0, y: 10 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: TERM_EASE } },
+  show: { opacity: 1, y: 0, transition: { duration: 0.34, ease: TERM_EASE } },
 }
 
 export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }) {
@@ -247,6 +248,15 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
     : null;
   const detailLoading = needsDetail && !detailByKey[detailKey];
 
+  // The details last shown in full. While the next class's assignments load,
+  // these stay on screen (dimmed) instead of a spinner replacing the panel, so
+  // the ring and category values ease to the new class rather than redrawing.
+  const [lastShown, setLastShown] = useState(null);
+  const shownDetail = detailKey ? detailByKey[detailKey] : undefined;
+  if (!detailLoading && enrichedGrade && (lastShown?.selected !== selectedGrade || lastShown?.detail !== shownDetail)) {
+    setLastShown({ selected: selectedGrade, detail: shownDetail, grade: enrichedGrade });
+  }
+
   const handleLoadFromStorage = () => {
     const isInitialLoad = loadingTerms.initial;
     const termToLoad = isInitialLoad ? getInitialTerm() : currentTerm;
@@ -350,13 +360,13 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
         <div className="flex items-center justify-between w-full">
           <h1 className="text-4xl font-bold">{pageTitle}</h1>
           {location.pathname === '/grades' &&
-            <Button variant="outline" onClick={() => navigate('/grades/whatif')}>
+            <Button variant="outline" className="gemini-button" onClick={() => navigate('/grades/whatif')}>
               What If
               <ChevronRight />
             </Button>
           }
           {location.pathname === '/grades/whatif' &&
-            <Button variant="outline" onClick={() => navigate('/grades')}>
+            <Button variant="outline" className="gemini-button" onClick={() => navigate('/grades')}>
               <ChevronLeft />
               Grades
             </Button>
@@ -370,7 +380,8 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
             defaultSize={60}
           >
             <Tabs value={currentTerm} onValueChange={handleTabChange} className="w-full flex flex-col flex-1">
-              {terms.length !== 0 && <TabsList className="w-full">
+              {terms.length !== 0 && <TabsList className="sliding-tabs relative w-full">
+                <SlidingIndicator selector='[data-slot="tabs-trigger"][data-state="active"]' className="rounded-md bg-background dark:bg-input/60" />
                 {terms.map((tab) => (
                   <TabsTrigger key={tab} value={tab}>
                     {tab}
@@ -380,16 +391,18 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
               {/* One subtab bar per level of the selected path that has children,
                   so the cascade shows as many rows as the district defines. */}
               {subtabBars.map((bar, level) => (
-                <div key={bar.parent} className="flex w-full gap-1 mt-2 rounded-lg bg-muted p-1">
+                <div key={bar.parent} className="relative flex w-full gap-1 mt-2 rounded-lg bg-muted p-1">
+                  <SlidingIndicator selector='[data-chosen="true"]' className="rounded-md bg-background dark:bg-input/60" />
                   {(bar.showParent ? [bar.parent, ...bar.options] : bar.options).map((sub) => {
                     const active = bar.selected === sub;
                     return (
                       <button
                         key={sub}
                         type="button"
+                        data-chosen={active}
                         onClick={() => handleSubtabChange(level, sub, bar.parent)}
-                        className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                          active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                        className={`relative z-1 flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                          active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                         }`}
                       >
                         {sub}
@@ -535,25 +548,37 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
                 <p className="text-muted-foreground text-center h-full flex items-center justify-center max-h-[46px]">
                   Select a grade to continue.
                 </p>
-              ) : detailLoading ? (
-                <div className="flex flex-col items-center justify-center gap-3 py-12 text-muted-foreground">
-                  <Loader2 className="animate-spin" size={28} />
-                  <span className="text-sm">Loading assignments…</span>
-                  {/* Same affordance as the main grades page: stop the in-flight
-                      fetch and show the last stored assignments instead. */}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-1"
-                    onClick={handleLoadDetailFromStorage}
-                    disabled={!detailStorageAvailable}
-                  >
-                    <HardDriveDownload size={16} />
-                    Load from Storage
-                  </Button>
-                </div>
               ) : (
-                React.cloneElement(element, { selectedGrade: enrichedGrade, term: effectiveTerm })
+                // One tree whether loading or not, so the details component stays
+                // mounted between classes and its ring and bars ease to new values.
+                <div className="relative">
+                  {(lastShown || !detailLoading) && (
+                    <div className={`transition-opacity duration-300 ${detailLoading ? 'pointer-events-none opacity-40' : ''}`}>
+                      {React.cloneElement(element, {
+                        selectedGrade: detailLoading ? lastShown.grade : enrichedGrade,
+                        term: effectiveTerm,
+                      })}
+                    </div>
+                  )}
+                  {detailLoading && (
+                  <div className={`flex flex-col items-center justify-center gap-3 py-12 text-muted-foreground ${lastShown ? 'absolute inset-x-0 top-0' : ''}`}>
+                    <Loader2 className="animate-spin" size={28} />
+                    <span className="text-sm">Loading assignments…</span>
+                    {/* Same affordance as the main grades page: stop the in-flight
+                        fetch and show the last stored assignments instead. */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-1"
+                      onClick={handleLoadDetailFromStorage}
+                      disabled={!detailStorageAvailable}
+                    >
+                      <HardDriveDownload size={16} />
+                      Load from Storage
+                    </Button>
+                  </div>
+                  )}
+                </div>
               )}
             </div>
           </ResizablePanel>

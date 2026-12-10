@@ -1,0 +1,265 @@
+/*
+ * Glass interface (Settings → Appearance → Interface). Everything here is scoped to
+ * html[data-ui="glass"], which GlassBackdrop sets only while it's chosen, so the
+ * classic interface is untouched.
+ *
+ * Layers, bottom to top:
+ *   backdrop  the wallpaper (a preset, the user's own, or a wash of the theme
+ *             colours) under a scrim of the page colour
+ *   panes     the sidebar and the main frame: a light tint with real backdrop
+ *             blur, so the wallpaper's colour carries through
+ *   panels    cards on a pane: a thicker tint, no blur of their own (the pane
+ *             behind is already blurred, and a blur per card costs frames)
+ *   films     rows and controls on a panel: a thin film of the text colour
+ *
+ * The overrides need !important: applyColorTheme writes the theme's variables
+ * inline on <html>. They only mix --background and --foreground, which they never
+ * override, so every colour theme still applies.
+ */
+
+:root[data-ui="glass"] {
+  --card: color-mix(in oklch, var(--background) 58%, transparent) !important;
+  --popover: color-mix(in oklch, var(--background) 72%, transparent) !important;
+  --muted: color-mix(in oklch, var(--foreground) 5%, transparent) !important;
+  --secondary: color-mix(in oklch, var(--foreground) 6%, transparent) !important;
+  --accent: color-mix(in oklch, var(--foreground) 8%, transparent) !important;
+  --input: color-mix(in oklch, var(--foreground) 14%, transparent) !important;
+  --sidebar: transparent !important;
+  --sidebar-accent: color-mix(in oklch, var(--foreground) 8%, transparent) !important;
+  --sidebar-border: transparent !important;
+  --radius: 1rem !important;
+  --glass-line: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --glass-pane: color-mix(in oklch, var(--background) 32%, transparent);
+  --glass-film: color-mix(in oklch, var(--foreground) 4%, transparent);
+  --glass-film-hover: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --glass-blur: blur(24px) saturate(1.6);
+}
+
+:root.dark[data-ui="glass"] {
+  --card: color-mix(in oklch, var(--background) 46%, transparent) !important;
+  --popover: color-mix(in oklch, var(--background) 68%, transparent) !important;
+  --muted: color-mix(in oklch, var(--foreground) 9%, transparent) !important;
+  --secondary: color-mix(in oklch, var(--foreground) 10%, transparent) !important;
+  --accent: color-mix(in oklch, var(--foreground) 14%, transparent) !important;
+  --input: color-mix(in oklch, var(--foreground) 18%, transparent) !important;
+  --sidebar-accent: color-mix(in oklch, var(--foreground) 12%, transparent) !important;
+  --glass-line: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --glass-pane: color-mix(in oklch, var(--background) 40%, transparent);
+  --glass-film: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --glass-film-hover: color-mix(in oklch, var(--foreground) 13%, transparent);
+}
+
+/* Default border colour. In the base layer so explicit border utilities still win. */
+@layer base {
+  :root[data-ui="glass"] *,
+  :root[data-ui="glass"] ::before,
+  :root[data-ui="glass"] ::after {
+    border-color: var(--glass-line);
+  }
+
+  /* Native scrollbars (Windows draws a dark bar with arrows) read as a heavy stripe on glass. */
+  :root[data-ui="glass"] * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--glass-film-hover) transparent;
+  }
+}
+
+/* index.html paints the body inline (for the first frame), hence !important. */
+:root[data-ui="glass"] body {
+  background: transparent !important;
+}
+
+/* ---------- Backdrop ---------- */
+
+.glass-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--background);
+}
+
+/* Oversized so the blur doesn't pull in a soft edge from outside the image. */
+.glass-backdrop__art {
+  position: absolute;
+  inset: -6%;
+  background-size: cover;
+  background-position: center;
+  animation: glass-fade-in 600ms var(--ease-smooth) both;
+}
+
+.glass-backdrop__ambient {
+  position: absolute;
+  inset: -10%;
+  background:
+    radial-gradient(45% 55% at 12% 18%, color-mix(in oklch, var(--primary) 85%, transparent), transparent 72%),
+    radial-gradient(50% 55% at 88% 12%, color-mix(in oklch, var(--chart-1) 80%, transparent), transparent 72%),
+    radial-gradient(55% 60% at 72% 88%, color-mix(in oklch, var(--chart-3) 75%, transparent), transparent 72%),
+    radial-gradient(45% 55% at 18% 92%, color-mix(in oklch, var(--chart-2) 70%, transparent), transparent 72%),
+    var(--background);
+  filter: blur(40px);
+  animation: glass-fade-in 600ms var(--ease-smooth) both;
+}
+
+/* A little grain keeps the big soft gradients from banding. */
+.glass-backdrop__grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.glass-backdrop__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  opacity: var(--wallpaper-dim, 0.2);
+  transition: opacity 300ms var(--ease-smooth);
+}
+
+@keyframes glass-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- Panes ---------- */
+
+/*
+ * The blur sits on a pseudo-element rather than the pane itself: backdrop-filter
+ * on the pane would make it the containing block for every position:fixed
+ * element inside it. isolation keeps the z-index:-1 layer inside the pane.
+ */
+:root[data-ui="glass"] [data-slot="sidebar-inset"],
+:root[data-ui="glass"] [data-slot="sidebar-inner"] {
+  position: relative;
+  background: transparent;
+  border-color: transparent;
+  isolation: isolate;
+}
+
+/* The sidebar becomes a pane like the main frame, with the same corners. */
+:root[data-ui="glass"] [data-slot="sidebar-inner"] {
+  border-radius: calc(var(--radius) + 4px);
+}
+
+:root[data-ui="glass"] [data-slot="sidebar-inset"]::before,
+:root[data-ui="glass"] [data-slot="sidebar-inner"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--glass-pane);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  pointer-events: none;
+}
+
+/* Mobile sidebar opens as a sheet; give it the same glass. */
+:root[data-ui="glass"] [data-slot="sidebar"][data-mobile="true"] {
+  background: var(--popover);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+/* ---------- Panels ---------- */
+
+/* Panels are told apart by tint, not outlines. */
+:root[data-ui="glass"] .bg-card,
+:root[data-ui="glass"] [data-slot="card"] {
+  border-color: transparent;
+}
+
+/*
+ * Rows and cards that sit on a panel become a film on it. The grade stat cards
+ * (overall ring, categories) keep their plain outline instead, so the ring
+ * matches the category cards, whose popover trigger renames their data-slot.
+ */
+:root[data-ui="glass"] [data-slot="item"][data-variant="outline"]:not(.stat-card),
+:root[data-ui="glass"] .bg-card [data-slot="card"] {
+  border-color: transparent;
+  background-color: var(--glass-film);
+}
+
+/* Only rows you can click darken on hover (not the overall-grade ring, say). */
+:root[data-ui="glass"] [data-slot="item"][data-variant="outline"].cursor-pointer:not(.stat-card):hover,
+:root[data-ui="glass"] .bg-card [data-slot="card"].cursor-pointer:hover {
+  background-color: var(--glass-film-hover);
+}
+
+/* Sliding pills (active term tab, settings choices) as a raised film, not an opaque block. */
+:root[data-ui="glass"] .sliding-indicator.bg-background {
+  background-color: color-mix(in oklch, var(--foreground) 14%, transparent);
+}
+
+/* Outline buttons (What If, Grades, …) are small panes of glass. */
+:root[data-ui="glass"] [data-slot="button"].bg-background {
+  border-color: transparent;
+  background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+}
+:root[data-ui="glass"] [data-slot="button"].bg-background:hover {
+  background-color: color-mix(in oklch, var(--foreground) 13%, transparent);
+}
+
+/*
+ * The divider between the grades panels: a 1px line in the classic look, which
+ * vanishes against glass. Here it's a small grip in the gap that darkens while
+ * hovered or dragged.
+ */
+:root[data-ui="glass"] [data-slot="resizable-handle"] {
+  background: transparent;
+}
+:root[data-ui="glass"] [data-slot="resizable-handle"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 44px;
+  margin: -22px 0 0 -2px;
+  border-radius: 999px;
+  background: var(--glass-film-hover);
+  transition: background-color 200ms var(--ease-smooth), height 200ms var(--ease-smooth), margin 200ms var(--ease-smooth);
+}
+:root[data-ui="glass"] [data-slot="resizable-handle"]:is([data-resize-handle-state="hover"], [data-resize-handle-state="drag"])::before {
+  height: 72px;
+  margin-top: -36px;
+  background: color-mix(in oklch, var(--foreground) 30%, transparent);
+}
+
+/* ---------- Floating surfaces ---------- */
+
+:root[data-ui="glass"] :is(
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="drawer-content"],
+  .command-palette
+) {
+  background-color: var(--popover);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+/* ---------- Fallbacks ---------- */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-ui="glass"] {
+    --glass-pane: color-mix(in oklch, var(--background) 88%, transparent);
+    --popover: color-mix(in oklch, var(--background) 96%, transparent) !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-ui="glass"] {
+    --glass-pane: color-mix(in oklch, var(--background) 85%, transparent);
+    --card: color-mix(in oklch, var(--background) 90%, transparent) !important;
+    --popover: var(--background) !important;
+  }
+}

@@ -390,7 +390,7 @@ export const WhatIf = ({ selectedGrade }) => {
 
   return (
     <div className='space-y-4'>
-      <div className="flex gap-4 overflow-x-auto">
+      <div className="tilt-room flex gap-4 overflow-x-auto">
         <RingGradeStat
           grade={parseFloat(current.average || 0).toPrecision(4)}
           whatif={true}

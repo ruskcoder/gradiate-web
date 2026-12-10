@@ -152,8 +152,8 @@ export const TimelinePage = ({ selectedGrade, term }) => {
     const percent = formatGrade(parseFloat(currGrade), numberDisplay);
     return (
       <Item className={`h-full p-2 max-w-[300px] transition-colors flex-nowrap gap-2 ${isInitial ? "pr-3" : ""}`} variant="outline">
-        <ItemActions className="pr-1">
-          <div className="w-5 h-11 rounded-sm" style={{ backgroundColor: categoryColor(category) }}></div>
+        <ItemActions className="self-stretch pr-1">
+          <div className="concentric-bar w-5 min-h-11" style={{ backgroundColor: categoryColor(category) }}></div>
         </ItemActions>
         <ItemContent className="gap-0">
           <ItemTitle>{category}</ItemTitle>

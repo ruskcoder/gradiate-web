@@ -27,7 +27,8 @@ import { toast } from "sonner"
 import { Toaster } from '@/components/ui/sonner';
 import { API_URL } from '@/lib/constants';
 import { Megaphone } from 'lucide-react';
-import { applyColorTheme } from '@/lib/apply-color-theme';
+import { applyColorTheme, applyThemeVars } from '@/lib/apply-color-theme';
+import { themeFromSeed, wallpaperSeedFor } from '@/lib/wallpaper-theme';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export async function showWebNotificationsForUser(currentUser, loggingIn = false) {
@@ -108,12 +109,19 @@ export default function App() {
     changeUserData('bellSchedulesVersion', BELL_SCHEDULES_VERSION);
   }, [currentUser?.username, currentUser?.bellSchedulesVersion]);
 
+  // In glass with a wallpaper, the colours come from the wallpaper; otherwise
+  // from the chosen colour theme.
+  const wallpaperSeed = wallpaperSeedFor(currentUser);
   useEffect(() => {
+    if (wallpaperSeed) {
+      applyThemeVars(themeFromSeed(wallpaperSeed));
+      return;
+    }
     if (!currentUser?.colorTheme) return;
 
     applyColorTheme(currentUser.colorTheme).catch(() => {});
 
-  }, [currentUser?.colorTheme, isDarkMode]);
+  }, [currentUser?.colorTheme, isDarkMode, wallpaperSeed]);
 
   useEffect(() => {
     const isDark = document.documentElement.classList.contains('dark')

@@ -1,4 +1,6 @@
 import React from "react"
+import { motion } from "motion/react"
+import { staggerList, staggerItem } from "@/lib/motion"
 import {
   Item,
   ItemActions,
@@ -176,7 +178,7 @@ export function GradesItem({ courseName, id, grade, variant, change }) {
   const displayGrade = displayGradeValue(gradeValue, numericGrade, numberDisplay)
   return variant === "card" ? (
     <div className="relative">
-    <Card className="grade-card w-full pt-0 overflow-hidden pb-2 gap-3 max-w-[350px] min-w-[175px] cursor-pointer hover:bg-accent transition-colors">
+    <Card className="grade-card tilt-item w-full pt-0 overflow-hidden pb-2 gap-3 max-w-[350px] min-w-[175px] cursor-pointer">
       <CardHeader
         className="relative flex flex-col justify-center items-center m-0 p-4 py-5 overflow-hidden gap-2"
         style={{ backgroundColor: bgColor }}
@@ -205,7 +207,7 @@ export function GradesItem({ courseName, id, grade, variant, change }) {
     </div>
   ) : (
     <div className="relative">
-    <Item variant="outline" className="p-2 min-w-[250px] cursor-pointer hover:bg-accent transition-colors">
+    <Item variant="outline" className="tilt-item p-2 min-w-[250px] cursor-pointer">
       <div className="flex w-full items-center justify-between">
         <ItemContent className="gap-0 ml-1 mr-3 min-w-0">
           <ItemTitle className="text-base font-semibold truncate block">{courseName}</ItemTitle>
@@ -226,15 +228,25 @@ export function GradesItem({ courseName, id, grade, variant, change }) {
   )
 }
 
+// Assignments cascade in like the class list on the grades page. The reveal
+// runs when the list mounts; give it a key per class to replay it on a switch.
 export function ClassGradesList({ children }) {
   const width = '275px';
+  const animate = useCurrentUser()?.animationsEnabled !== false
   return (
-    <div
+    <motion.div
       className='gap-2'
       style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${width}, 1fr))`, justifyItems: 'stretch' }}
+      variants={animate ? staggerList : undefined}
+      initial={animate ? 'hidden' : false}
+      animate={animate ? 'show' : undefined}
     >
-      {children && React.Children.map(children, child => child)}
-    </div>
+      {children && React.Children.map(children, (child) => (
+        <motion.div key={child?.key} variants={animate ? staggerItem : undefined}>
+          {child}
+        </motion.div>
+      ))}
+    </motion.div>
   )
 }
 
@@ -306,9 +318,9 @@ export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditP
     {isNew && <NewAssignmentBadge />}
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger asChild>
-        <Item variant="outline" className="p-2 min-w-[275px] cursor-pointer hover:bg-accent transition-colors">
+        <Item variant="outline" className="tilt-item p-2 min-w-[275px] cursor-pointer">
           <div className="flex w-full items-center justify-between">
-            <div className="h-[44px] w-5 rounded-sm mr-1" style={{ backgroundColor: categoryColor(category) }} />
+            <div className="concentric-bar w-5 min-h-[44px] mr-1" style={{ backgroundColor: categoryColor(category) }} />
             <ItemContent className="gap-0 ml-1 mr-3 min-w-0">
               <ItemTitle className="text-base font-semibold truncate block">{assignmentName}</ItemTitle>
               <ItemDescription className="truncate block">

@@ -129,6 +129,9 @@ export function GradesView({ selectedGrade, timeTravel = false, term }) {
     )
   }
 
+  // Replays the assignment cascade when another class (or term) is shown.
+  const listKey = `${selectedGrade.course}|${selectedGrade.name}|${term}`
+
   return (
     <>
       {timeTravel && (
@@ -175,7 +178,7 @@ export function GradesView({ selectedGrade, timeTravel = false, term }) {
           </CardContent>
         </Card>
       )}
-      <div className="flex gap-4 overflow-x-auto mb-4">
+      <div className="tilt-room flex gap-4 overflow-x-auto mb-1">
         <RingGradeStat grade={Number.isFinite(parseFloat(displayedGrade.average)) ? parseFloat(displayedGrade.average).toPrecision(4) : displayedGrade.average} />
         {!showGrouped && (
           <CategoryGradeList>
@@ -213,7 +216,7 @@ export function GradesView({ selectedGrade, timeTravel = false, term }) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
-                  <div className="flex gap-4 overflow-x-auto">
+                  <div className="tilt-room -mb-3 flex gap-4 overflow-x-auto">
                     <CategoryGradeList>
                       {Object.entries(group.categories || {}).map(([categoryName, categoryData]) => (
                         <CategoryGradeStat
@@ -224,7 +227,7 @@ export function GradesView({ selectedGrade, timeTravel = false, term }) {
                     </CategoryGradeList>
                   </div>
                   {(group.scores || []).length > 0 ? (
-                    <ClassGradesList>
+                    <ClassGradesList key={`${listKey}|${groupName}`}>
                       {group.scores.map((score, index) => (
                         <ClassGradesItem key={index} scoreData={score} isNew={isNewScore(score)} />
                       ))}
@@ -238,7 +241,7 @@ export function GradesView({ selectedGrade, timeTravel = false, term }) {
           })}
         </div>
       ) : (
-        <ClassGradesList>
+        <ClassGradesList key={listKey}>
           {(displayedGrade.scores || []).map((score, index) => (
             <ClassGradesItem key={index} scoreData={score} isNew={isNewScore(score)} />
           ))}

@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./theme.css";
+@import "./assets/css/motion.css";
+@import "./assets/css/glass.css";
 
 @custom-variant dark (&:is(.dark *));
 @layer base {

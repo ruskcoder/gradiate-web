@@ -44,3 +44,17 @@ export async function applyColorTheme(themeFilename: string) {
     console.error(`Failed to apply color theme "${themeFilename}":`, error)
   }
 }
+
+/**
+ * Apply a set of theme variables (name without the leading --) directly, in
+ * place of whatever theme was applied before. Used for themes made from a
+ * glass wallpaper (lib/wallpaper-theme.ts).
+ */
+export function applyThemeVars(vars: Record<string, string>) {
+  const root = document.documentElement
+  const existing = root.getAttribute('style')?.match(/--[a-z0-9-]+/g) || []
+  existing.forEach((name) => root.style.removeProperty(name))
+  Object.entries(vars).forEach(([key, value]) => {
+    root.style.setProperty(`--${key}`, value, key === 'border' ? 'important' : '')
+  })
+}

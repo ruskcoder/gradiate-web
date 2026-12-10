@@ -14,3 +14,14 @@
   background-color: white !important;
   opacity: 0.4;
 }
+/*
+ * The category colour bar inside grade, category and timeline items. It fills the
+ * item's height so the gap above, beside and below it is the item's padding, and
+ * its corners follow the item's (item radius minus that padding), so both curves
+ * share a centre. Set --bar-inset on the item when its padding isn't 0.5rem.
+ */
+.concentric-bar {
+  align-self: stretch;
+  flex-shrink: 0;
+  border-radius: max(3px, calc(var(--radius) - 2px - var(--bar-inset, 0.5rem)));
+}

@@ -36,7 +36,7 @@ export function RingGradeStat({ grade, whatif = false, whatifGrade = null }) {
   const numeric = parseFloat(grade)
   const displayGrade = formatGrade(numeric, numberDisplay)
   return (
-    <Item className="block w-fit" variant="outline">
+    <Item className="stat-card block w-fit" variant="outline">
       <ItemContent className="w-fit">
         <ProgressCircle
           className="w-40 h-40"
@@ -88,13 +88,13 @@ export function CategoryGradeStat({ categoryData }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Item className="py-3 gap-2 max-w-[300px] min-w-[150px] cursor-pointer hover:bg-accent transition-colors" variant="outline">
+        <Item className="stat-card tilt-item p-3 gap-2 max-w-[300px] min-w-[150px] cursor-pointer" variant="outline" style={{ '--bar-inset': '0.75rem' }}>
           <ItemContent className="gap-0">
             <ItemTitle>{categoryName}</ItemTitle>
             <ItemTitle className="text-2xl">{percent}</ItemTitle>
           </ItemContent>
-          <ItemActions className="pr-1">
-            <div className="w-5 h-10 rounded-sm" style={{ backgroundColor: categoryColor(categoryName) }}></div>
+          <ItemActions className="self-stretch">
+            <div className="concentric-bar w-5 min-h-10" style={{ backgroundColor: categoryColor(categoryName) }}></div>
           </ItemActions>
         </Item>
       </PopoverTrigger>

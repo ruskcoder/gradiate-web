@@ -97,6 +97,20 @@ export interface User {
   color: string;
   gradesView: 'card' | 'list';
   matchThemeWithLogo?: boolean;
+  // 'classic' is the flat shadcn look; 'glass' lays the app over a blurred
+  // backdrop (the user's wallpaper, or an ambient wash of the theme colours).
+  uiStyle?: 'classic' | 'glass';
+  // Glass backdrop: a preset id (lib/wallpaper-presets.ts), 'custom' for the
+  // user's own image, or 'theme' for a wash of the colour theme.
+  wallpaperPreset?: string;
+  // Key colour of the custom wallpaper, for its colour theme.
+  wallpaperSeed?: string;
+  // Bumped each time a custom wallpaper is saved, 0 with none. The image itself lives in
+  // IndexedDB (lib/wallpaper.ts), too big for this localStorage-backed store.
+  wallpaperVersion?: number;
+  // Blur (px) on the wallpaper and how much of the page colour sits over it (%).
+  wallpaperBlur?: number;
+  wallpaperDim?: number;
   hideColors?: boolean;
   // Final exam weight (%) the Final Exam calculator remembers between visits.
   finalExamWeight?: number;
@@ -307,6 +321,12 @@ const DEFAULT_USER: User = {
   color: 'blue',
   gradesView: 'list',
   matchThemeWithLogo: false,
+  uiStyle: 'classic',
+  wallpaperPreset: 'ocean',
+  wallpaperVersion: 0,
+  wallpaperSeed: '',
+  wallpaperBlur: 0,
+  wallpaperDim: 20,
   hideColors: false,
   finalExamWeight: 15,
   finalExamClassicUi: false,

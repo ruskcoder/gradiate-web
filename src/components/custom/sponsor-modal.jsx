@@ -13,6 +13,8 @@ import { APP_NAME } from '@/lib/constants';
 
 // Bump the key for a new platinum sponsor so everyone sees the new announcement once.
 const SEEN_KEY = 'sponsorModalSeen:remedy-roofing';
+// Fired on window when the sponsor announcement closes.
+const SPONSOR_CLOSED_EVENT = 'gradiate:sponsor-modal-closed';
 const SPONSOR_URL = 'https://remedyroofing.com/';
 
 /**
@@ -37,6 +39,13 @@ export function SponsorModal() {
       // Storage blocked: the modal may show again next time, which is harmless.
     }
   }, [open]);
+
+  // Lets announcements queued behind this one (BetaUiModal) open once it closes.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open && !wasOpen) setWasOpen(true);
+  useEffect(() => {
+    if (wasOpen && !open) window.dispatchEvent(new Event(SPONSOR_CLOSED_EVENT));
+  }, [wasOpen, open]);
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>

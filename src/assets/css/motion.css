@@ -1,0 +1,198 @@
+/*
+ * App-wide motion: one easing curve for every transition and enter/exit
+ * animation, plus the sliding pills, the grade-item tilt, eased progress and the
+ * "Gemini" border on the grades buttons. Reveals stop with Settings → Animations
+ * off (html[data-motion="off"]) or the system's reduced-motion setting.
+ */
+
+:root {
+  /* Fast out, long gentle settle (an ease-out-quint). */
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
+ * Tailwind's transition-* utilities and tw-animate-css's animate-in/out read their
+ * timing from --tw-ease and --tw-duration. Defaults here (base layer, so an
+ * explicit ease-* or duration-* utility still wins) give every hover, menu,
+ * popover, dialog and sheet the same smooth curve.
+ */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    --tw-ease: var(--ease-smooth);
+    --tw-duration: 220ms;
+  }
+}
+
+/* ---------- Sidebar ---------- */
+
+[data-slot="sidebar-menu-button"],
+[data-slot="sidebar-menu-sub-button"] {
+  transition-property: width, height, padding, background-color, color;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-smooth);
+}
+
+/*
+ * The sidebar's hover tint is one pill (SlidingIndicator) that glides between
+ * rows, so the rows themselves don't light up on hover; the current page keeps
+ * its own highlight.
+ */
+.sidebar-hover-host :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-menu-sub-button"]) {
+  position: relative;
+  z-index: 1;
+}
+.sidebar-hover-host :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-menu-sub-button"]):not([data-active="true"]):hover {
+  background-color: transparent;
+}
+
+/* Sidebar groups (Calculators, Statistics…) and settings cards slide open and shut. */
+[data-slot="collapsible-content"] {
+  overflow: hidden;
+}
+[data-slot="collapsible-content"][data-state="open"] {
+  animation: collapsible-down 320ms var(--ease-smooth);
+}
+[data-slot="collapsible-content"][data-state="closed"] {
+  animation: collapsible-up 260ms var(--ease-smooth);
+}
+
+/* ---------- Sliding pills ---------- */
+
+.sliding-indicator {
+  transition: opacity 200ms var(--ease-smooth);
+}
+.sliding-indicator--animate {
+  transition:
+    left 450ms var(--ease-smooth),
+    top 450ms var(--ease-smooth),
+    width 450ms var(--ease-smooth),
+    height 450ms var(--ease-smooth),
+    opacity 200ms var(--ease-smooth);
+}
+
+/* Term tabs: the pill is the active background, so the tab itself stays clear. */
+.sliding-tabs [data-slot="tabs-trigger"] {
+  position: relative;
+  z-index: 1;
+}
+.sliding-tabs [data-slot="tabs-trigger"][data-state="active"] {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* ---------- Grade items ---------- */
+
+/*
+ * Hovering a grade, assignment or category item lifts and tips it; it stays
+ * tipped while its popover is open and settles back when the pointer leaves.
+ */
+.tilt-item {
+  position: relative;
+  transition:
+    scale 450ms var(--ease-smooth),
+    rotate 450ms var(--ease-smooth),
+    background-color 220ms var(--ease-smooth);
+}
+.tilt-item:hover,
+.tilt-item[data-state="open"] {
+  z-index: 2;
+  scale: 1.035;
+  rotate: -1.5deg;
+}
+
+/* ---------- Progress ---------- */
+
+/* The overall ring and progress bars ease to a new class's value. */
+[role="progressbar"] circle {
+  transition: stroke-dashoffset 900ms var(--ease-smooth);
+}
+[data-slot="progress-indicator"] {
+  transition: transform 700ms var(--ease-smooth);
+}
+
+/* ---------- Gemini border ---------- */
+
+/*
+ * The What If / Grades buttons: on hover a multicoloured line draws itself
+ * around the border from the left, then keeps slowly circling; it retracts when
+ * the pointer leaves.
+ */
+@property --gemini-sweep {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --gemini-spin {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.gemini-button {
+  position: relative;
+  isolation: isolate;
+}
+.gemini-button::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--gemini-spin), #4285f4, #9b72cb, #d96570, #f9ab00, #34a853, #4285f4);
+  /* Sweep ∩ ring: only the drawn part of the border shows. */
+  mask:
+    conic-gradient(from 270deg, #000 var(--gemini-sweep), transparent var(--gemini-sweep)),
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: intersect, exclude;
+  -webkit-mask-composite: source-in, xor;
+  pointer-events: none;
+  transition: --gemini-sweep 700ms var(--ease-smooth);
+  animation: gemini-spin 4s linear infinite paused;
+}
+.gemini-button:hover::before,
+.gemini-button:focus-visible::before {
+  --gemini-sweep: 360deg;
+  animation-play-state: running;
+}
+@keyframes gemini-spin {
+  to { --gemini-spin: 360deg; }
+}
+
+/* ---------- Off switches ---------- */
+
+:root[data-motion="off"] :is(.tilt-item, .sliding-indicator, [data-slot="collapsible-content"]) {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tilt-item,
+  .sliding-indicator,
+  [data-slot="collapsible-content"],
+  .gemini-button::before {
+    animation: none !important;
+    transition: none !important;
+  }
+  .tilt-item:hover,
+  .tilt-item[data-state="open"] {
+    scale: none;
+    rotate: none;
+  }
+}
+
+/*
+ * A horizontal scroller holding tilting cards. overflow-x: auto also clips the
+ * vertical axis, so a hovered card would be cut off and could bring up
+ * scrollbars. The padding gives the tilt room inside the scroller and the
+ * negative margin keeps the layout where it was.
+ */
+.tilt-room {
+  padding: 0.75rem;
+  margin-inline: -0.75rem;
+  margin-top: -0.75rem;
+}
