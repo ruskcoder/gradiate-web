@@ -480,6 +480,10 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
                                     }}
                                   >
                                     <GradesItem
+                                      // Passed directly: GradesList injects the
+                                      // variant into its direct children, which
+                                      // here are the motion wrappers.
+                                      variant={user.gradesView}
                                       courseName={course.name}
                                       id={course.course}
                                       grade={grade}
