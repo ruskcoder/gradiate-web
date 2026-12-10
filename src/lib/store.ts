@@ -114,8 +114,10 @@ export interface User {
   hideColors?: boolean;
   // Final exam weight (%) the Final Exam calculator remembers between visits.
   finalExamWeight?: number;
-  // Show the original Final Exam calculator instead of the redesigned one.
-  finalExamClassicUi?: boolean;
+  // Show every class of a semester in one table in the Final Exam calculator.
+  finalExamTableMode?: boolean;
+  // Table mode edits, kept per class + semester ("course|semester") so a reload keeps them.
+  finalExamTableRows?: Record<string, any>;
   numberDisplay?: 'decimal' | 'rounded' | 'letter' | 'letter+';
   // Round every grade to a whole number the way HAC does, including the term
   // grades that feed a computed semester average.
@@ -329,7 +331,8 @@ const DEFAULT_USER: User = {
   wallpaperDim: 20,
   hideColors: false,
   finalExamWeight: 15,
-  finalExamClassicUi: false,
+  finalExamTableMode: false,
+  finalExamTableRows: {},
   numberDisplay: 'decimal',
   roundLikeHac: false,
   animationsEnabled: true,
