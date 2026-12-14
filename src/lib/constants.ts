@@ -1,17 +1,30 @@
 export const APP_NAME = 'Gradiate';
-export const PLATFORMS = ['hac', 'skyward-legacy', 'powerschool'] as const;
+export const PLATFORMS = ['hac', 'skyward-legacy', 'powerschool', 'canvas'] as const;
 export const PLATFORM_MAPPING: Record<string, string> = {
     hac: 'HAC',
     'skyward-legacy': 'Skyward Legacy',
     powerschool: 'PowerSchool',
+    canvas: 'Canvas',
     demo: 'Demo'
 };
 // The district list lives on the splash site. This app's own /districts.json is
 // only a fallback (and still serves older mobile builds that fetch it directly).
 export const DISTRICTS_URLS = ['https://gradiate.app/districts.json', '/districts.json'];
+// Presets shown alongside that list. Canvas schools go here rather than in the
+// shared file, which mobile builds without Canvas support also read. The first
+// method in `loginType` is the one the form opens on.
+export const BUILT_IN_DISTRICTS = [
+    {
+        name: 'NASA STEM',
+        platform: 'canvas',
+        link: 'https://nasastem.instructure.com/',
+        loginType: 'token/credentials',
+    },
+];
 // Microsoft SSO is mobile-only (it needs a WebView cookie handoff a browser SPA
-// can't do), so the web app offers credentials + ClassLink only.
-export const LOGIN_TYPES = ['credentials', 'classlink', 'classlinkCredentials'] as const;
+// can't do), so the web app offers credentials + ClassLink, plus access tokens
+// for Canvas (`token`: the user makes one in Canvas and pastes it in).
+export const LOGIN_TYPES = ['credentials', 'classlink', 'classlinkCredentials', 'token'] as const;
 
 /** Optional per-method sign-in titles a district can declare (e.g. PowerSchool
  *  parent-vs-student). Keyed by method name. */
@@ -26,6 +39,7 @@ export interface LoginMethods {
   credentials: boolean;
   classlink: boolean;
   microsoft: boolean;
+  token: boolean;
   // The ClassLink district code when the loginType declares it inline
   // ("classlink:katyisd"); '' when it must be derived from the link instead.
   classlinkCode: string;
@@ -59,6 +73,7 @@ export function parseLoginMethods(loginType: string): LoginMethods {
     credentials: names.length === 0 || names.includes('credentials'),
     classlink: names.includes('classlink'),
     microsoft: names.includes('microsoft'),
+    token: names.includes('token'),
     classlinkCode,
   };
 }
@@ -85,6 +100,7 @@ export const API_PLATFORM_ENDPOINTS: Record<typeof PLATFORMS[number] | 'demo', s
     hac: '/hac/',
     'skyward-legacy': '/skyward-legacy/',
     powerschool: '/powerschool/',
+    canvas: '/canvas/',
     demo: '/demo/'
 };
 export const LOGIN_ENDPOINT = '/info';
@@ -99,3 +115,25 @@ export const TRANSCRIPT_ENDPOINT = '/transcript';
 export const REPORT_CARD_ENDPOINT = '/reportCard';
 export const PROGRESS_REPORT_ENDPOINT = '/ipr';
 export const TEACHERS_ENDPOINT = '/teachers';
+export const ASSIGNMENTS_ENDPOINT = '/assignments';
+
+/** Pages a platform has no data for, left out of its navigation. Canvas is a
+ *  learning platform, not a student information system. */
+const UNSUPPORTED_PAGES: Record<string, string[]> = {
+    canvas: [
+        '/academics/attendance',
+        '/academics/transcripts',
+        '/academics/report-card',
+        '/academics/progress-report',
+    ],
+};
+/** Data a platform has no endpoint for, and the empty answer pages get instead
+ *  of a failed request. */
+export const EMPTY_RESPONSES: Record<string, Record<string, object>> = {
+    canvas: {
+        [SCHEDULE_ENDPOINT]: { success: true, schedule: [] },
+        [TRANSCRIPT_ENDPOINT]: { success: true, transcriptData: {} },
+    },
+};
+export const supportsPage = (platform: string | undefined, url: string) =>
+    !UNSUPPORTED_PAGES[platform || '']?.includes(url);

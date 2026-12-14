@@ -373,8 +373,9 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
           }
         </div>
       }
-      <div className="flex overflow-hidden">
-        <ResizablePanelGroup direction="horizontal" className='space-x-2'>
+      {/* On screens narrower than the two panels, swipe or scroll across to the details. */}
+      <div className="flex overflow-x-auto overflow-y-hidden contain-inline-size">
+        <ResizablePanelGroup direction="horizontal" className='space-x-2 min-w-[842px]'>
           <ResizablePanel
             className='bg-card rounded-xl p-6 border flex flex-col gap-6 align-center min-w-[412px]'
             defaultSize={60}
@@ -436,9 +437,10 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
                       </Button>
                     </div>}
                     {!loadingTerms[currentTerm] && !loadingTerms.initial && displayClasses && (
-                      <div className="mt-2 pt-3 px-3">
-                        {/* pt/px leave room for the new-assignment star centered on each
-                            item's corner, which the overflow-hidden stage would clip. */}
+                      <div className="mt-2 pt-3 pb-5 px-4">
+                        {/* The padding leaves room for the new-assignment star on each
+                            item's corner and for the hover tilt (.tilt-item), which the
+                            overflow-hidden stage would clip. */}
                         {storageMode[currentTerm] && (
                           <div className="mb-4 p-3 bg-muted rounded-lg text-sm text-muted-foreground">
                             Last Loaded: {formatDate(lastLoadedDate[currentTerm])}
@@ -463,8 +465,10 @@ export function GradesLayout({ showTitle = true, pageTitle = 'Grades', element }
                                 // anything for it. `!grade` also refused a
                                 // legitimate 0 average (and any letter average),
                                 // so those classes could not be opened at all.
-                                const openable =
-                                  grade !== undefined && grade !== null && String(grade).trim() !== '';
+                                // Canvas lists a term's assignments before any
+                                // are graded, so those open regardless.
+                                const openable = user.platform === 'canvas' ||
+                                  (grade !== undefined && grade !== null && String(grade).trim() !== '');
                                 return (
                                   <motion.div
                                     // Keyed by course identity, not list position,

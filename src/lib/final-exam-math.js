@@ -35,7 +35,10 @@ export function buildSemesters(forest, termList) {
     .filter(Boolean)
   if (fromTree.length) return fromTree
 
-  const list = termList || []
+  // A `summary` column (Canvas's Total) rolls up the others, so it isn't a term
+  // to average with them.
+  const summaries = new Set((forest || []).filter((n) => n.summary).map((n) => n.label))
+  const list = (termList || []).filter((t) => !summaries.has(t))
   if (list.length >= 2 && list.length % 2 === 0) {
     const half = list.length / 2
     return [

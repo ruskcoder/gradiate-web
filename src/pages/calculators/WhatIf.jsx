@@ -30,11 +30,12 @@ import { Field, FieldLabel, FieldContent } from '@/components/ui/field'
 import { Label } from '@/components/ui/label'
 import { RingGradeStat, CategoryGradeStat, CategoryGradeList } from '@/components/custom/grades-stats'
 import { Plus } from 'lucide-react'
+import { combineCategories, scoreNeeded } from '@/lib/category-math'
 
 // Category-weighted recompute, shared by every What-If edit. Module scope, not
 // a component const: the effects above used to call it before its `const` was
 // initialised, which only worked by accident of effect ordering.
-function recalculateGrades(categories, scores) {
+function recalculateGrades(categories, scores, averageType) {
   const updatedCategories = { ...categories }
   
   Object.keys(updatedCategories).forEach((categoryName) => {
@@ -65,27 +66,14 @@ function recalculateGrades(categories, scores) {
 
     updatedCategories[categoryName] = {
       ...updatedCategories[categoryName],
-      percent: percentValue.toFixed(3),
+      // Blank, not 0%, when nothing in it is graded.
+      percent: totalWeightedMaxPoints > 0 ? percentValue.toFixed(3) : '',
       studentsPoints: totalWeightedStudentPoints.toFixed(4),
       maximumPoints: totalWeightedMaxPoints.toFixed(2),
     }
   })
 
-  // Calculate final grade: sum(categoryPercent * categoryWeight) for categories with assignments
-  let weightedSum = 0
-  let totalWeight = 0
-  
-  Object.values(updatedCategories).forEach((cat) => {
-    const hasAssignments = parseFloat(cat.maximumPoints) > 0
-    if (hasAssignments) {
-      const weight = parseFloat(cat.categoryWeight) || 1
-      const percent = parseFloat(cat.percent) || 0
-      weightedSum += percent * weight
-      totalWeight += weight
-    }
-  })
-
-  const average = totalWeight > 0 ? weightedSum / totalWeight : 0
+  const average = combineCategories(updatedCategories, averageType) ?? 0
 
   return { categories: updatedCategories, average }
 }
@@ -110,7 +98,7 @@ export const WhatIf = ({ selectedGrade }) => {
   useEffect(() => {
     const gradeData = selectedGrade || {}
     if (gradeData.categories && gradeData.scores) {
-      const { categories: updatedCategories, average } = recalculateGrades(gradeData.categories, gradeData.scores || [])
+      const { categories: updatedCategories, average } = recalculateGrades(gradeData.categories, gradeData.scores || [], gradeData.averageType)
       setCurrent({ ...gradeData, categories: updatedCategories, average })
       const providedAvg = typeof gradeData.average !== 'undefined' && !isNaN(parseFloat(gradeData.average)) ? parseFloat(gradeData.average) : average
       setOriginalAverage(Number(providedAvg))
@@ -135,70 +123,10 @@ export const WhatIf = ({ selectedGrade }) => {
       return
     }
 
-    const currentCategoryData = current.categories?.[targetCategory]
-    if (!currentCategoryData) {
-      setTargetRequired(null)
-      return
-    }
-
-    // Get current state of all categories
-    const categoryStates = {}
-
-    Object.entries(current.categories || {}).forEach(([catName, catData]) => {
-      const weight = parseFloat(catData.categoryWeight) || 1
-      const percent = parseFloat(catData.percent) || 0
-      const maxPoints = parseFloat(catData.maximumPoints) || 0
-      const studentPoints = parseFloat(catData.studentsPoints) || 0
-
-      categoryStates[catName] = { weight, percent, maxPoints, studentPoints }
-    })
-
-    // Calculate what the target category's percentage needs to be
-    // to achieve the target average
-    // Formula: targetAvg = sum(catPercent * catWeight) / totalWeight
-    // We need to solve for: catPercent where catName = targetCategory
-    
-    // Only the categories that actually feed the average may count toward the
-    // denominator. `recalculateGrades` skips categories with no assignments, so
-    // including an empty one here (a "Final Exam" bucket, a just-added category)
-    // solved for a different average than the app then displays — the suggested
-    // score never actually reached the target. The target category always
-    // counts: the new assignment is what gives it points.
-    let totalWeight = 0
-    let otherContribution = 0
-    Object.entries(categoryStates).forEach(([catName, catState]) => {
-      if (catName !== targetCategory && !(catState.maxPoints > 0)) return
-      totalWeight += catState.weight
-      if (catName !== targetCategory) otherContribution += catState.percent * catState.weight
-    })
-
-    // Rearrange: targetAvg * totalWeight = otherContribution + targetCatPercent * targetCatWeight
-    // targetCatPercent = (targetAvg * totalWeight - otherContribution) / targetCatWeight
-    const targetCatWeight = categoryStates[targetCategory].weight
-    if (!(totalWeight > 0) || !(targetCatWeight > 0)) {
-      setTargetRequired(null)
-      return
-    }
-    const requiredTargetCatPercent = (targetAvgVal * totalWeight - otherContribution) / targetCatWeight
-
-    // Now calculate what score is needed in the new assignment to achieve this percent
-    // The new assignment has weight targetWeight, contributing: studentScore * targetWeight / (maxScore * targetWeight)
-    // With weighted calculation: (currentWeightedPoints + newScore * targetWeight) / (currentWeightedMaxPoints + 100 * targetWeight)
-    const currentMaxPoints = categoryStates[targetCategory].maxPoints
-    const currentStudentPoints = categoryStates[targetCategory].studentPoints
-    
-    // The new assignment has weight targetWeight
-    // newCategoryPercent = (currentStudentPoints + newScore * targetWeight) / (currentMaxPoints + 100 * targetWeight)
-    // Solving for newScore:
-    // requiredPercent * (currentMaxPoints + 100 * targetWeight) = currentStudentPoints + newScore * targetWeight
-    // newScore = (requiredPercent * (currentMaxPoints + 100 * targetWeight) - currentStudentPoints) / targetWeight
-    const targetWtVal = parseFloat(targetWeight) || 1
-    const newAssignmentTotalPoints = 100
-    const newAssignmentScore = ((requiredTargetCatPercent / 100) * (currentMaxPoints + newAssignmentTotalPoints * targetWtVal) - currentStudentPoints) / targetWtVal
-    const newAssignmentPercentage = (newAssignmentScore / newAssignmentTotalPoints) * 100
-
-    setTargetRequired(newAssignmentPercentage)
-  }, [targetCategory, targetAverage, targetWeight, current.categories])
+    setTargetRequired(
+      scoreNeeded(current.categories, targetCategory, targetAvgVal, parseFloat(targetWeight) || 1, current.averageType)
+    )
+  }, [targetCategory, targetAverage, targetWeight, current.categories, current.averageType])
 
   const handleSaveCategory = (closePopover) => {
     const weightVal = parseFloat(newWeight)
@@ -206,20 +134,18 @@ export const WhatIf = ({ selectedGrade }) => {
       return
     }
 
-    const percent = 0.0
     const studentsPoints = 0.0
     const maximumPoints = 0.0
     const categoryWeight = weightVal
-    const categoryPoints = +(categoryWeight * (percent / 100))
 
     const categoryKey = newName && newName.trim().length ? newName.trim() : `Untitled Category`
 
     const newCategoryData = {
-      percent: percent.toFixed(3),
+      percent: '',
       studentsPoints: studentsPoints.toFixed(4),
       maximumPoints: maximumPoints.toFixed(2),
       categoryWeight: categoryWeight.toFixed(2),
-      categoryPoints: categoryPoints.toFixed(6),
+      categoryPoints: '0.000000',
     }
 
     const updatedCategories = Object.assign({}, current.categories || {})
@@ -237,7 +163,7 @@ export const WhatIf = ({ selectedGrade }) => {
 
   const handleRemoveGrade = (index) => {
     const updatedScores = (current.scores || []).filter((_, i) => i !== index)
-    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores)
+    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores, current.averageType)
 
     setCurrent({
       ...current,
@@ -254,7 +180,7 @@ export const WhatIf = ({ selectedGrade }) => {
       ...updatedScores[index],
       excluded: !updatedScores[index].excluded,
     }
-    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores)
+    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores, current.averageType)
 
     setCurrent({
       ...current,
@@ -284,7 +210,7 @@ export const WhatIf = ({ selectedGrade }) => {
         score: newScore,
       }
     }
-    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores)
+    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores, current.averageType)
 
     setCurrent({
       ...current,
@@ -318,7 +244,7 @@ export const WhatIf = ({ selectedGrade }) => {
     }
 
     const updatedScores = [newScore, ...(current.scores || [])]
-    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores)
+    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores, current.averageType)
 
     setCurrent({
       ...current,
@@ -355,7 +281,7 @@ export const WhatIf = ({ selectedGrade }) => {
     }
 
     const updatedScores = [newScore, ...(current.scores || [])]
-    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores)
+    const { categories: updatedCategories, average } = recalculateGrades(current.categories || {}, updatedScores, current.averageType)
 
     setCurrent({
       ...current,

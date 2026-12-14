@@ -3,6 +3,7 @@
 // they work offline and never trigger extra network calls.
 
 import { getGpaConfig, letterForGrade, weightedScaleFor } from '@/lib/GPAConfigs'
+import { combineCategories, scoreNeeded } from '@/lib/category-math'
 
 export const courseKeyOf = (c) => `${c.course}|${c.name}`
 
@@ -61,9 +62,8 @@ const usableScore = (s) => {
 }
 
 /** Category-weighted average — same math as the What-If calculator. */
-export function recalculateAverage(categories, scores) {
-  let weightedSum = 0
-  let totalWeight = 0
+export function recalculateAverage(categories, scores, averageType) {
+  const totals = {}
   for (const [name, cat] of Object.entries(categories || {})) {
     let pts = 0
     let max = 0
@@ -73,43 +73,22 @@ export function recalculateAverage(categories, scores) {
       pts += (parseFloat(s.score) || 0) * w
       max += (parseFloat(s.totalPoints) || 0) * w
     }
-    if (max > 0) {
-      const w = parseFloat(cat.categoryWeight) || 1
-      weightedSum += (pts / max) * 100 * w
-      totalWeight += w
+    totals[name] = {
+      categoryWeight: cat.categoryWeight,
+      percent: max > 0 ? (pts / max) * 100 : 0,
+      studentsPoints: pts,
+      maximumPoints: max,
     }
   }
-  return totalWeight > 0 ? weightedSum / totalWeight : null
+  return combineCategories(totals, averageType)
 }
 
 /**
  * Percentage needed on one new assignment (100 pts × weight) in `category` for
  * the class to reach `target`. Mirrors WhatIf's Target tab.
  */
-export function neededOnNext(categories, target, category, weight = 1) {
-  const cats = categories || {}
-  if (!cats[category]) return null
-  // Only categories that currently feed the average count toward the
-  // denominator — `recalculateAverage` skips the ones with no assignments, so
-  // counting an empty category here would solve for a different average than
-  // the app shows. The target category always counts: the hypothetical new
-  // assignment is what gives it points.
-  let totalWeight = 0
-  let other = 0
-  for (const [name, c] of Object.entries(cats)) {
-    if (name !== category && !(parseFloat(c.maximumPoints) > 0)) continue
-    const w = parseFloat(c.categoryWeight) || 1
-    totalWeight += w
-    if (name !== category) other += (parseFloat(c.percent) || 0) * w
-  }
-  const cat = cats[category]
-  const catWeight = parseFloat(cat.categoryWeight) || 1
-  if (!(totalWeight > 0) || !(catWeight > 0)) return null
-  const requiredCatPercent = (target * totalWeight - other) / catWeight
-  const maxPts = parseFloat(cat.maximumPoints) || 0
-  const stuPts = parseFloat(cat.studentsPoints) || 0
-  const score = ((requiredCatPercent / 100) * (maxPts + 100 * weight) - stuPts) / weight
-  return Number.isFinite(score) ? score : null
+export function neededOnNext(categories, target, category, weight = 1, averageType) {
+  return scoreNeeded(categories, category, target, weight, averageType)
 }
 
 /** For a goal, the need on the next assignment in each category (heaviest first). */
@@ -119,7 +98,7 @@ export function goalPlan(cls, target) {
     .map(([name, c]) => ({
       category: name,
       weight: parseFloat(c.categoryWeight) || 0,
-      needed: neededOnNext(cats, target, name),
+      needed: neededOnNext(cats, target, name, 1, cls?.averageType),
     }))
     .filter((p) => p.needed !== null)
     .sort((a, b) => b.weight - a.weight)

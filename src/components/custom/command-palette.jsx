@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Search, FileText, GraduationCap, Settings as Cog } from 'lucide-react'
-import { sidebarData } from '@/components/layout/sidebar-data'
+import { navFor } from '@/components/layout/sidebar-data'
 import { useCurrentUser } from '@/lib/store'
 import { getCurrentClasses } from '@/lib/insights'
 import { formatGrade, numberDisplayFor } from '@/lib/grade-display'
@@ -51,7 +51,7 @@ export function CommandPalette() {
 
   const items = useMemo(() => {
     const pages = [
-      ...flattenNav(sidebarData.navMain),
+      ...flattenNav(navFor(user?.platform)),
       { id: '/settings', label: 'Settings', hint: '', url: '/settings', icon: Cog },
     ]
     const numberDisplay = numberDisplayFor(user)

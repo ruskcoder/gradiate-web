@@ -1,6 +1,6 @@
-import { LOGIN_TYPES, API_URL, API_PLATFORM_ENDPOINTS, LOGIN_ENDPOINT, DISTRICTS_ENDPOINT, AUTH_METHODS_ENDPOINT, PLATFORMS, CLASSES_ENDPOINT, SINGLE_CLASS_ENDPOINT, ATTENDANCE_ENDPOINT, SCHEDULE_ENDPOINT, BELL_SCHEDULE_ENDPOINT, TRANSCRIPT_ENDPOINT, REPORT_CARD_ENDPOINT, PROGRESS_REPORT_ENDPOINT, TEACHERS_ENDPOINT } from "@/lib/constants";
+import { LOGIN_TYPES, API_URL, API_PLATFORM_ENDPOINTS, LOGIN_ENDPOINT, DISTRICTS_ENDPOINT, AUTH_METHODS_ENDPOINT, PLATFORMS, CLASSES_ENDPOINT, SINGLE_CLASS_ENDPOINT, ATTENDANCE_ENDPOINT, SCHEDULE_ENDPOINT, BELL_SCHEDULE_ENDPOINT, TRANSCRIPT_ENDPOINT, REPORT_CARD_ENDPOINT, PROGRESS_REPORT_ENDPOINT, TEACHERS_ENDPOINT, ASSIGNMENTS_ENDPOINT, EMPTY_RESPONSES } from "@/lib/constants";
 import { pathMerge } from "@/lib/utils";
-import { setSession, currentUser, getSession, useStore, accountKey } from "@/lib/store";
+import { setSession, currentUser, getSession, useStore, accountKey, type User } from "@/lib/store";
 import { initializeGradesStore, addGradesLoad } from "@/lib/grades-store";
 import { withGradeChangeDetection } from "@/lib/grade-alerts";
 
@@ -173,6 +173,22 @@ export async function fetchAuthMethods(
   }
 }
 
+/** The credentials every data request carries, so the API can silently log back
+ *  in (clearing ClassLink 2FA with the stored answer) when a session expires. */
+function loginDataFor(user: User): Record<string, any> {
+  if (user.loginType === 'token') {
+    return { username: user.username, link: user.link, token: user.password };
+  }
+  return {
+    username: user.username,
+    password: user.password,
+    link: user.link,
+    clsession: user.clsession,
+    code: user.code,
+    clMFA: user.clMFA,
+  };
+}
+
 /**
  * The shared body of every non-streaming, authenticated data fetch: check the
  * cache, POST `{ loginType, loginData, options, session }`, run the auth-error
@@ -189,6 +205,9 @@ async function fetchEndpoint(
     throw new Error('No user logged in');
   }
 
+  const empty = EMPTY_RESPONSES[user.platform]?.[endpoint];
+  if (empty) return empty as any;
+
   // Multi-student portals: pin every request to the chosen student.
   if (user.studentId) options = { ...options, studentId: user.studentId };
 
@@ -200,16 +219,7 @@ async function fetchEndpoint(
 
   const body = {
     loginType: user.loginType,
-    loginData: {
-      username: user.username,
-      password: user.password,
-      link: user.link,
-      clsession: user.clsession,
-      // Carried so the API can silently re-run a ClassLink login (clearing 2FA
-      // with the stored answer) if the portal session has expired.
-      code: user.code,
-      clMFA: user.clMFA
-    },
+    loginData: loginDataFor(user),
     options,
     session: getSession()
   };
@@ -274,14 +284,7 @@ export async function* getClasses(term?: string) {
 
   const body = {
     loginType: user.loginType,
-    loginData: {
-      username: user.username,
-      password: user.password,
-      link: user.link,
-      clsession: user.clsession,
-      code: user.code,
-      clMFA: user.clMFA
-    },
+    loginData: loginDataFor(user),
     options: options,
     session: session,
     stream: true
@@ -310,6 +313,14 @@ export async function* getClasses(term?: string) {
     throw new Error('Response body is not readable');
   }
 
+  // A stream has already answered 200 by the time the work fails, so its errors
+  // arrive as a final message instead of a status code.
+  const throwIfFailed = (data: any) => {
+    if (data.success !== false) return;
+    handleAuthError({ status: data.status } as Response, data, user);
+    throw new Error(data.message || 'Failed to fetch classes');
+  };
+
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -322,6 +333,7 @@ export async function* getClasses(term?: string) {
       for (const chunk of chunks) {
         if (chunk.trim()) {
           const data = JSON.parse(chunk);
+          throwIfFailed(data);
 
           if (data.percent !== undefined && data.message !== undefined) {
             yield {
@@ -344,6 +356,7 @@ export async function* getClasses(term?: string) {
 
     if (buffer.trim()) {
       const data = JSON.parse(buffer);
+      throwIfFailed(data);
       if (data.success === true) {
         if (data.session) setSession(data.session);
         setCachedValue(cacheKey, data);
@@ -388,4 +401,9 @@ export function getProgressReport() {
 
 export function getTeachers() {
   return fetchEndpoint(TEACHERS_ENDPOINT, 'teachers');
+}
+
+/** Every assignment in every class, with due dates (Canvas only). */
+export function getAssignments() {
+  return fetchEndpoint(ASSIGNMENTS_ENDPOINT, 'assignments');
 }

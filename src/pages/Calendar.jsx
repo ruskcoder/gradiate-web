@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CalendarArrowDown, Plus } from 'lucide-react'
 import { useCurrentUser } from '@/lib/store'
 import { getCurrentClasses } from '@/lib/insights'
+import { getAssignments } from '@/lib/grades-api'
 import { downloadIcs } from '@/lib/calendar-export'
 import { categoryColor } from '@/components/custom/grades-stats'
 import Calendar from '@/components/custom/calendar'
@@ -24,30 +25,47 @@ function parseUsDate(s) {
 const keyOf = (d) => `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`
 
 /**
- * Everything with a date in one place: assignment due dates from stored grades,
- * to-dos, and countdowns. Exports to .ics for Google Calendar / Apple / Outlook.
+ * Everything with a date in one place: assignment due dates, to-dos, and
+ * countdowns. Canvas knows every due date up front, so its assignments are
+ * fetched; other portals only have the ones already in stored grades.
+ * Exports to .ics for Google Calendar / Apple / Outlook.
  */
 export default function CalendarPage() {
   const user = useCurrentUser()
   const [addOpen, setAddOpen] = useState(false)
+  const isCanvas = user?.platform === 'canvas'
+  const [assignments, setAssignments] = useState(null)
+
+  useEffect(() => {
+    if (!isCanvas) return
+    let cancelled = false
+    getAssignments()
+      .then((data) => { if (!cancelled) setAssignments(data.assignments || []) })
+      .catch((e) => console.error('Failed to load assignments:', e))
+    return () => { cancelled = true }
+  }, [isCanvas])
 
   const items = useMemo(() => {
     const out = []
-    const { classes } = getCurrentClasses(user)
-    for (const c of classes) {
-      for (const s of c.scores || []) {
-        const d = parseUsDate(s.dateDue)
-        if (!d) continue
-        out.push({
-          id: `a|${c.key}|${s.name}|${s.dateDue}`,
-          date: d,
-          allDay: true,
-          title: `${s.name} (${c.name})`,
-          short: s.name,
-          color: categoryColor(s.category || ''),
-          details: [c.name, s.category].filter(Boolean).join(' · '),
-        })
-      }
+    const due = assignments
+      ? assignments.map((a) => ({
+          key: `${a.course}|${a.courseName}`, className: a.courseName, name: a.name, dateDue: a.dueDate, category: a.category,
+        }))
+      : getCurrentClasses(user).classes.flatMap((c) => (c.scores || []).map((s) => ({
+          key: c.key, className: c.name, name: s.name, dateDue: s.dateDue, category: s.category,
+        })))
+    for (const a of due) {
+      const d = parseUsDate(a.dateDue)
+      if (!d) continue
+      out.push({
+        id: `a|${a.key}|${a.name}|${a.dateDue}`,
+        date: d,
+        allDay: true,
+        title: `${a.name} (${a.className})`,
+        short: a.name,
+        color: categoryColor(a.category || ''),
+        details: [a.className, a.category].filter(Boolean).join(' · '),
+      })
     }
     for (const t of user?.todos || []) {
       if (!t.dueDate || t.completed) continue
@@ -61,7 +79,7 @@ export default function CalendarPage() {
       out.push({ id: `c|${c.id}`, date: new Date(y, m - 1, day), allDay: true, title: c.name, short: c.name, color: COUNTDOWN_COLOR })
     }
     return out
-  }, [user])
+  }, [user, assignments])
 
   const events = useMemo(() => {
     const map = {}

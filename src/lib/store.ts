@@ -65,8 +65,9 @@ export interface Shortcut {
 }
 
 export interface User {
-  loginType: '' | 'credentials' | 'classlink' | 'classlinkCredentials';
+  loginType: '' | 'credentials' | 'classlink' | 'classlinkCredentials' | 'token';
   username: string;
+  // The portal password, or the access token for a `token` login (Canvas).
   password: string;
   platform: Platform;
   link: string;

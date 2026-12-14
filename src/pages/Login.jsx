@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
-import { KeyRound } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { KeyRound, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Field, FieldGroup, FieldLabel, FieldSet } from '@/components/ui/field';
@@ -15,15 +15,17 @@ import {
   ItemGroup,
 } from '@/components/ui/item';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import '@/assets/css/login.css';
 import Wallpaper from '@/assets/wallpaper.jpg';
 import HacLogo from '@/assets/img/hac.png';
 import SkywardLogo from '@/assets/img/skyward.png';
 import PowerschoolLogo from '@/assets/img/powerschool.png';
+import CanvasLogo from '@/assets/img/canvas.png';
 import ClassLinkLogo from '@/assets/img/classlink.png';
 import MicrosoftMark from '@/assets/img/microsoft.png';
 import {
+  BUILT_IN_DISTRICTS,
   CLASSLINK_LAUNCHPAD_BASE,
   classlinkCodeFromLink,
   DISTRICTS_URLS,
@@ -40,21 +42,22 @@ const PLATFORM_LOGOS = {
   hac: HacLogo,
   'skyward-legacy': SkywardLogo,
   powerschool: PowerschoolLogo,
+  canvas: CanvasLogo,
 };
 
 function MicrosoftLogo() {
   return <img src={MicrosoftMark} alt="" className="block h-4 w-4" />;
 }
 
-// Horizontal slide between wizard steps. The incoming step enters from the side
-// the navigation is heading (dir = 1 forward → in from the right); the outgoing
-// step leaves the opposite way. mode="wait" runs them in sequence so it reads as
-// one continuous horizontal translate rather than a snap.
-const STEP_SLIDE = 320;
+// Horizontal slide between wizard steps. Both steps are on screen during the
+// move: the old one is pushed out as the new one follows it in (dir = 1 forward →
+// in from the right). Duration and curve match the height transition on
+// .login-step-viewport in login.css, so the card grows as part of the same motion.
+const STEP_TRANSITION = { duration: 0.8, ease: [0.4, 0, 0.1, 1] };
 const stepVariants = {
-  enter: (dir) => ({ x: dir * 48, opacity: 0 }),
-  center: { x: 0, opacity: 1 },
-  exit: (dir) => ({ x: dir * -48, opacity: 0 }),
+  enter: (dir) => ({ x: `${dir * 100}%` }),
+  center: { x: '0%' },
+  exit: (dir) => ({ x: `${dir * -100}%` }),
 };
 
 export default function Login() {
@@ -93,20 +96,25 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(
-    isReauth ? 'Your password or 2FA has changed. Please log in again.' : null
+    !isReauth
+      ? null
+      : searchParams.get('loginType') === 'token'
+        ? 'Your Canvas access token no longer works. Please paste a new one.'
+        : 'Your password or 2FA has changed. Please log in again.'
   );
 
   // Which sign-in methods the selected district offers (parsed from its slash
   // `loginType`, or discovered via /authMethods for a Custom link). Microsoft is
-  // disabled on the web (mobile-only) but still surfaced as a hint button so the
-  // user knows the option exists. Seeded from the loginType so a ClassLink
+  // disabled on the web (mobile-only) but still gets a tab so the user knows
+  // the option exists. Seeded from the loginType so a ClassLink
   // re-auth (which lands straight on the form) shows its credential form.
   const [authMethods, setAuthMethods] = useState(() => {
     const lt = searchParams.get('loginType');
     return {
-      credentials: lt !== 'classlinkCredentials',
+      credentials: lt !== 'classlinkCredentials' && lt !== 'token',
       classlink: lt === 'classlinkCredentials',
       microsoft: false,
+      token: lt === 'token',
     };
   });
   // Optional per-method section titles a district declares (PowerSchool
@@ -121,7 +129,7 @@ export default function Login() {
 
   // District list.
   const [search, setSearch] = useState('');
-  const [districts, setDistricts] = useState([]);
+  const [districts, setDistricts] = useState(BUILT_IN_DISTRICTS);
 
   // Multi-student accounts (e.g. a PowerSchool parent).
   const [students, setStudents] = useState([]);
@@ -136,10 +144,6 @@ export default function Login() {
   const [mfaError, setMfaError] = useState(null);
 
   useEffect(() => {
-    setTimeout(() => document.documentElement.classList.remove('dark'), 0);
-  }, []);
-
-  useEffect(() => {
     const prefillUsername = searchParams.get('username');
     if (prefillUsername) setUsername(decodeURIComponent(prefillUsername));
   }, [searchParams]);
@@ -151,7 +155,8 @@ export default function Login() {
         try {
           const res = await fetch(url);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          setDistricts(await res.json());
+          const list = await res.json();
+          setDistricts([...BUILT_IN_DISTRICTS, ...list]);
           return;
         } catch (err) {
           console.error(`Failed to load districts from ${url}:`, err);
@@ -161,46 +166,23 @@ export default function Login() {
   }, []);
 
   // --- Animated viewport height (adapts to the active step) ------------------
-  // The wrapper's height is driven imperatively so CSS can transition it as the
-  // active step's content changes size. A plain layout effect isn't enough:
-  // `AnimatePresence mode="wait"` mounts the next step from its own internal
-  // state after the exit finishes, which re-renders only the AnimatePresence
-  // subtree — not this component — so a Login-level effect never re-runs at the
-  // moment the new content appears, leaving the height stale (it snaps on some
-  // later render instead of animating). A *callback ref* fires on the actual
-  // DOM mount/unmount of the step node regardless of who rendered it, and a
-  // ResizeObserver additionally catches size changes within a step (revealing
-  // fields, error text, etc.).
+  // Follows the active step's height, so CSS can transition it when the step
+  // changes and when fields appear within a step. The step sliding out stays
+  // mounted until it's gone; inert keeps it from taking clicks or focus.
   const viewportRef = useRef(null);
-  const resizeObsRef = useRef(null);
-  const measuredOnceRef = useRef(false);
-  const setContentNode = useCallback((node) => {
-    resizeObsRef.current?.disconnect();
-    if (!node) return;
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const active = viewport?.querySelector(`:scope > [data-step="${step}"]`);
+    if (!active) return;
+    for (const child of viewport.children) child.inert = child !== active;
     const measure = () => {
-      // Child refs are assigned before parent refs, so on the initial mount
-      // `viewportRef` may not be set yet — fall back to the node's parent (the
-      // `.login-step-viewport` wrapper it lives directly inside).
-      const viewport = viewportRef.current ?? node.parentElement;
-      if (!viewport) return;
-      const h = node.offsetHeight;
-      if (!measuredOnceRef.current) {
-        // First measurement: set the height without animating from auto/0.
-        const prev = viewport.style.transition;
-        viewport.style.transition = 'none';
-        viewport.style.height = h + 'px';
-        void viewport.offsetHeight; // flush so the next change transitions
-        viewport.style.transition = prev;
-        measuredOnceRef.current = true;
-      } else {
-        viewport.style.height = h + 'px';
-      }
+      viewport.style.height = `${active.offsetHeight}px`;
     };
     measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(node);
-    resizeObsRef.current = ro;
-  }, []);
+    const observer = new ResizeObserver(measure);
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [step]);
 
   const filteredDistricts = districts.filter((d) => {
     const q = search.trim().toLowerCase();
@@ -218,12 +200,10 @@ export default function Login() {
     // them directly — no /authMethods probe. Base the credential flow on
     // credentials when offered, else ClassLink.
     const methods = parseLoginMethods(d.loginType);
-    // Default the active form to credentials when offered, else ClassLink. (A
-    // Microsoft-only district has neither → the form shows just the Microsoft
-    // hint button.)
-    const lt = methods.credentials ? 'credentials' : methods.classlink ? 'classlinkCredentials' : 'credentials';
+    // Open on the token when offered, then credentials, then ClassLink.
+    const lt = methods.token ? 'token' : methods.credentials ? 'credentials' : methods.classlink ? 'classlinkCredentials' : methods.microsoft ? 'microsoft' : 'credentials';
     setLoginType(lt);
-    setAuthMethods({ credentials: methods.credentials, classlink: methods.classlink, microsoft: methods.microsoft });
+    setAuthMethods({ credentials: methods.credentials, classlink: methods.classlink, microsoft: methods.microsoft, token: methods.token });
     setLoginTitles(d.loginTitles || {});
     setDistrictName(d.name);
     setLink(d.link);
@@ -242,18 +222,22 @@ export default function Login() {
 
   const pickPlatform = (p) => {
     setPlatform(p);
-    go('custom-source');
+    // Canvas has no ClassLink source to choose; the form switches between an
+    // access token and a password.
+    if (p === 'canvas') pickSource('token');
+    else go('custom-source');
   };
 
   const pickSource = (source) => {
-    setLoginType(source === 'classlink' ? 'classlinkCredentials' : 'credentials');
+    setLoginType(source === 'classlink' ? 'classlinkCredentials' : source);
     // A Custom flow is single-source (the user explicitly picked one): offer only
     // that method until the "fetch details" probe discovers Microsoft alongside
     // credentials (PowerSchool parent-vs-student).
     setAuthMethods({
-      credentials: source === 'credentials',
+      credentials: source === 'credentials' || source === 'token',
       classlink: source === 'classlink',
       microsoft: false,
+      token: source === 'token',
     });
     setLoginTitles({});
     setFromCustom(true);
@@ -281,25 +265,21 @@ export default function Login() {
     ]);
     setDistrictOptions(res.districts);
     if (res.multiple && res.districts[0]) setDistrictName(res.districts[0].name);
-    setAuthMethods({ credentials: methods.credentials, classlink: false, microsoft: methods.microsoft });
-    // If the portal is Microsoft-only, drop the credentials form and default the
-    // active mode away from it.
-    if (!methods.credentials && methods.microsoft) setLoginType('credentials');
+    setAuthMethods({ credentials: methods.credentials, classlink: false, microsoft: methods.microsoft, token: false });
+    if (!methods.credentials && methods.microsoft) setLoginType('microsoft');
     setDetailsFetched(true);
     setFetching(false);
   };
 
-  // Switch the active credential form between the offered methods (the fix for
-  // the button "disappearing" with no way back). Microsoft isn't a form mode on
-  // the web — it's a disabled hint — so only credentials ↔ ClassLink switch here.
+  // Switch tabs between the methods this district offers.
   const switchMethod = (method) => {
     setError(null);
-    if (method === 'classlink') {
-      setLoginType('classlinkCredentials');
+    setLoginType(method);
+    if (method === 'classlinkCredentials') {
       setCode((c) => c || classlinkCodeFromLink(link) || '');
-    } else {
-      setLoginType('credentials');
     }
+    // The token and the password share a field; don't carry one into the other.
+    if (authMethods.token) setPassword('');
   };
 
   /**
@@ -421,6 +401,8 @@ export default function Login() {
     }
   };
 
+  const isToken = loginType === 'token';
+
   const doLogin = async (answeredMfa = '') => {
     setError(null);
     if (answeredMfa) {
@@ -435,8 +417,10 @@ export default function Login() {
     if (!answeredMfa) useStore.setState({ session: {} });
 
     try {
-      const details = { username, password };
-      if (loginType === 'classlinkCredentials') {
+      const details = isToken ? { link, token: password.trim() } : { username, password };
+      if (isToken) {
+        // Nothing else to send: the token says who the user is.
+      } else if (loginType === 'classlinkCredentials') {
         details.code = code || classlinkCodeFromLink(link);
         details.link = '';
         if (answeredMfa) details.clMFA = answeredMfa;
@@ -479,17 +463,42 @@ export default function Login() {
   };
 
   const isClassLink = loginType === 'classlinkCredentials';
-  const needsFetch = fromCustom && loginType === 'credentials';
+  // Not a way in on the web: its tab only explains that it needs the mobile app.
+  const isMicrosoft = loginType === 'microsoft';
+  const isCanvas = platform === 'canvas';
+  const needsFetch = fromCustom && loginType === 'credentials' && !isCanvas;
   const showCredentials = !needsFetch || detailsFetched;
   // The active credential mode actually has a form to fill (a Microsoft-only
   // district offers neither credentials nor ClassLink, so it shows just the
   // Microsoft hint).
-  const hasCredForm = isClassLink ? authMethods.classlink : authMethods.credentials;
+  const hasCredForm =
+    isToken || (!isMicrosoft && (isClassLink ? authMethods.classlink : authMethods.credentials));
   const showCredForm = showCredentials && hasCredForm;
   // Title above the active credential form (e.g. PowerSchool "Parent Login").
   const activeTitle = isClassLink ? loginTitles.classlink : loginTitles.credentials;
+  const methodTabs = [
+    authMethods.token && { value: 'token', label: 'Access token', icon: <Ticket /> },
+    authMethods.credentials && {
+      value: 'credentials',
+      label: loginTitles.credentials || 'Password',
+      icon: <KeyRound />,
+    },
+    authMethods.classlink && {
+      value: 'classlinkCredentials',
+      label: loginTitles.classlink || 'ClassLink',
+      icon: <img src={ClassLinkLogo} alt="" className="h-4 w-4 object-contain" />,
+    },
+    authMethods.microsoft && {
+      value: 'microsoft',
+      label: loginTitles.microsoft || 'Microsoft',
+      icon: <MicrosoftLogo />,
+    },
+  ].filter(Boolean);
+  const showTabs = showCredentials && methodTabs.length > 1;
   const canSubmit =
-    !loading && !!username && !!password && (isClassLink ? !!(code || link) : true);
+    showCredForm && !loading && !!password &&
+    (!isCanvas || !!link.trim()) &&
+    (isToken || (!!username && (isClassLink ? !!(code || link) : true)));
 
   const renderStep = () => {
     switch (step) {
@@ -616,12 +625,12 @@ export default function Login() {
           <div className="w-full">
             {!fromCustom && districtName ? (
               <Item variant="outline" className="mb-4 w-full">
-                <ItemContent>
+                <ItemContent className="min-w-0">
                   <ItemHeader>
                     <ItemTitle className="w-auto">{districtName}</ItemTitle>
                     <ItemSubtitle>{PLATFORM_MAPPING[platform]}</ItemSubtitle>
                   </ItemHeader>
-                  <ItemDescription>
+                  <ItemDescription className="break-all">
                     {isClassLink ? `${CLASSLINK_LAUNCHPAD_BASE}${code}` : link}
                   </ItemDescription>
                 </ItemContent>
@@ -631,7 +640,7 @@ export default function Login() {
                 <ItemContent>
                   <ItemHeader>
                     <ItemTitle className="w-auto">{PLATFORM_MAPPING[platform] ?? platform}</ItemTitle>
-                    <ItemSubtitle>{isClassLink ? 'ClassLink' : 'Credentials'}</ItemSubtitle>
+                    <ItemSubtitle>{isToken ? 'Access Token' : isClassLink ? 'ClassLink' : isMicrosoft ? 'Microsoft' : 'Credentials'}</ItemSubtitle>
                   </ItemHeader>
                 </ItemContent>
               </Item>
@@ -647,6 +656,26 @@ export default function Login() {
               <FieldGroup>
                 <FieldSet>
                   <FieldGroup className="gap-4">
+                    {showTabs && (
+                      <Tabs value={loginType} onValueChange={switchMethod}>
+                        <TabsList className="w-full">
+                          {methodTabs.map((m) => (
+                            <TabsTrigger key={m.value} value={m.value} disabled={loading}>
+                              {m.icon}
+                              {m.label}
+                            </TabsTrigger>
+                          ))}
+                        </TabsList>
+                      </Tabs>
+                    )}
+
+                    {isMicrosoft && (
+                      <p className="text-center text-sm">
+                        Microsoft sign-in is disabled on the website. Please use the Gradiate
+                        mobile app to sign in with Microsoft.
+                      </p>
+                    )}
+
                     {error && <p className="w-full text-center text-red-500">{error}</p>}
 
                     {/* ClassLink: launchpad link with a fixed prefix, user types
@@ -717,9 +746,46 @@ export default function Login() {
                       </Field>
                     )}
 
-                    {showCredForm && (
+                    {isCanvas && (fromCustom || !districtName) && (
+                      <Field>
+                        <FieldLabel htmlFor="canvas-link">Canvas Link</FieldLabel>
+                        <Input
+                          id="canvas-link"
+                          type="text"
+                          value={link}
+                          placeholder="school.instructure.com"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          onChange={(e) => setLink(e.target.value)}
+                          required
+                        />
+                      </Field>
+                    )}
+
+                    {isToken && (
                       <>
-                        {activeTitle && (
+                        <Field>
+                          <FieldLabel htmlFor="canvas-token">Access Token</FieldLabel>
+                          <Input
+                            id="canvas-token"
+                            type="password"
+                            value={password}
+                            placeholder="Paste your token"
+                            autoComplete="off"
+                            onChange={(e) => setPassword(e.target.value)}
+                            required
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            In Canvas, open Account → Settings, choose New Access Token under
+                            Approved Integrations, then copy it here. Canvas shows it only once.
+                          </p>
+                        </Field>
+                      </>
+                    )}
+
+                    {showCredForm && !isToken && (
+                      <>
+                        {activeTitle && !showTabs && (
                           <p className="text-sm font-semibold -mb-1">{activeTitle}</p>
                         )}
                         <Field>
@@ -742,6 +808,12 @@ export default function Login() {
                             onChange={(e) => setPassword(e.target.value)}
                             required
                           />
+                          {isCanvas && (
+                            <p className="text-xs text-muted-foreground">
+                              Use what you type on Canvas's own sign-in page. If your school signs in
+                              through Google, Microsoft or ClassLink, use an access token.
+                            </p>
+                          )}
                         </Field>
                       </>
                     )}
@@ -759,77 +831,6 @@ export default function Login() {
                   </Button>
                 )}
               </div>
-
-              {/* Alternative sign-in methods this district also offers. Each is a
-                  switch button (fixing the old behaviour where the button just
-                  vanished with no way back to credentials). Microsoft is disabled
-                  on the web — a popover explains it's mobile-only. */}
-              {showCredentials && (
-                (() => {
-                  const alts = [];
-                  // Switch to ClassLink (from the credentials form).
-                  if (authMethods.classlink && !isClassLink) {
-                    alts.push(
-                      <Button
-                        key="classlink"
-                        type="button"
-                        variant="outline"
-                        className="w-full"
-                        disabled={loading}
-                        onClick={() => switchMethod('classlink')}
-                      >
-                        <img src={ClassLinkLogo} alt="" className="h-4 w-4 object-contain" />
-                        {loginTitles.classlink || 'Sign in with ClassLink'}
-                      </Button>
-                    );
-                  }
-                  // Switch back to credentials (from the ClassLink form).
-                  if (authMethods.credentials && isClassLink) {
-                    alts.push(
-                      <Button
-                        key="credentials"
-                        type="button"
-                        variant="outline"
-                        className="w-full"
-                        disabled={loading}
-                        onClick={() => switchMethod('credentials')}
-                      >
-                        <KeyRound className="h-4 w-4" />
-                        {loginTitles.credentials || 'Sign in with Credentials'}
-                      </Button>
-                    );
-                  }
-                  // Microsoft — disabled on web, with an explanatory popover.
-                  if (authMethods.microsoft) {
-                    alts.push(
-                      <Popover key="microsoft">
-                        <PopoverTrigger asChild>
-                          <button
-                            type="button"
-                            className="w-full inline-flex items-center justify-center gap-2 rounded-md border h-9 px-4 text-sm font-medium opacity-60 cursor-not-allowed"
-                          >
-                            <MicrosoftLogo />
-                            {loginTitles.microsoft || 'Sign in with Microsoft'}
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-64 text-center text-sm">
-                          Microsoft sign-in is disabled on the website. Please use the
-                          Gradiate mobile app to sign in with Microsoft.
-                        </PopoverContent>
-                      </Popover>
-                    );
-                  }
-                  if (!alts.length) return null;
-                  return (
-                    <>
-                      {showCredForm && (
-                        <p className="text-center text-xs text-muted-foreground my-2">or</p>
-                      )}
-                      <div className="flex flex-col gap-2 mt-2">{alts}</div>
-                    </>
-                  );
-                })()
-              )}
             </form>
           </div>
         );
@@ -911,20 +912,23 @@ export default function Login() {
 
             <div className="login-form width-full mt-6">
               <div ref={viewportRef} className="login-step-viewport">
-                <AnimatePresence mode="wait" custom={dir} initial={false}>
-                  <motion.div
-                    key={step}
-                    ref={setContentNode}
-                    custom={dir}
-                    variants={stepVariants}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    transition={{ duration: STEP_SLIDE / 1000, ease: [0.25, 0.1, 0.25, 1] }}
-                  >
-                    {renderStep()}
-                  </motion.div>
-                </AnimatePresence>
+                <MotionConfig reducedMotion="user">
+                  <AnimatePresence custom={dir} initial={false}>
+                    <motion.div
+                      key={step}
+                      data-step={step}
+                      className="login-step"
+                      custom={dir}
+                      variants={stepVariants}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      transition={STEP_TRANSITION}
+                    >
+                      {renderStep()}
+                    </motion.div>
+                  </AnimatePresence>
+                </MotionConfig>
               </div>
             </div>
           </div>

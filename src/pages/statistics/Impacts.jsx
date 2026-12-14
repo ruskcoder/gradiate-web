@@ -13,6 +13,7 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/chart'
 import { useCurrentUser } from '@/lib/store'
+import { combineCategories } from '@/lib/category-math'
 
 export const ImpactsPage = ({ selectedGrade, term }) => {
   const currentUser = useCurrentUser();
@@ -46,7 +47,7 @@ export const ImpactsPage = ({ selectedGrade, term }) => {
     });
   }, [selectedGrade, currentUser, term]);
 
-  const recalculateGrades = (categories, scores) => {
+  const recalculateGrades = (categories, scores, averageType) => {
     const updatedCategories = { ...categories }
 
     Object.keys(updatedCategories).forEach((categoryName) => {
@@ -82,20 +83,7 @@ export const ImpactsPage = ({ selectedGrade, term }) => {
       }
     })
 
-    let weightedSum = 0
-    let totalWeight = 0
-
-    Object.values(updatedCategories).forEach((cat) => {
-      const hasAssignments = parseFloat(cat.maximumPoints) > 0
-      if (hasAssignments) {
-        const weight = parseFloat(cat.categoryWeight) || 1
-        const percent = parseFloat(cat.percent) || 0
-        weightedSum += percent * weight
-        totalWeight += weight
-      }
-    })
-
-    const average = totalWeight > 0 ? weightedSum / totalWeight : 0
+    const average = combineCategories(updatedCategories, averageType) ?? 0
 
     return { categories: updatedCategories, average }
   }
@@ -109,7 +97,7 @@ export const ImpactsPage = ({ selectedGrade, term }) => {
     // removed" recompute below. Using the portal-reported average instead
     // offset every single impact by a constant (portal average − locally
     // computed average), which is often a few tenths.
-    const { average: baselineAverage } = recalculateGrades(originalCategories, originalScores)
+    const { average: baselineAverage } = recalculateGrades(originalCategories, originalScores, selectedGrade.averageType)
 
     return originalScores.map((score, idx) => {
       const isExemptOrDropped = score.badges && (score.badges.includes('dropped') || score.badges.includes('exempt'))
@@ -122,9 +110,12 @@ export const ImpactsPage = ({ selectedGrade, term }) => {
         }
       }
 
+      // Nothing to measure until it is graded.
+      if (!Number.isFinite(parseFloat(score.score))) return { ...score, impactBadge: undefined }
+
       const scoresWithoutThis = originalScores.filter((_, i) => i !== idx)
 
-      const { average: newAverage } = recalculateGrades(originalCategories, scoresWithoutThis)
+      const { average: newAverage } = recalculateGrades(originalCategories, scoresWithoutThis, selectedGrade.averageType)
 
       const impact = baselineAverage - newAverage
 

@@ -17,7 +17,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { sidebarData } from "@/components/layout/sidebar-data"
+import { navFor } from "@/components/layout/sidebar-data"
 import { APP_NAME } from "@/lib/constants"
 import { useCurrentUser } from '@/lib/store'
 import { wallpaperSeedFor } from '@/lib/wallpaper-theme'
@@ -92,8 +92,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const location = useLocation()
   const { state } = useSidebar()
   const collapsed = state === "collapsed"
-    useCurrentUser();
-    return (
+  const currentUser = useCurrentUser()
+  return (
     <Sidebar collapsible="icon" variant="inset" {...props}>
       <SidebarHeader className={"transition-all duration-150 " + (collapsed ? "p-0" : "p-2")}>
         <SidebarBrand collapsed={collapsed} />
@@ -113,7 +113,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <NavMain items={sidebarData.navMain} />
+        <NavMain items={navFor(currentUser?.platform)} />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

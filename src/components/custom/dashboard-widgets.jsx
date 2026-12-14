@@ -5,6 +5,7 @@ import { PinPromptDialog, usePrivacyLock } from '@/components/custom/pin-gate'
 import { useCurrentUser, useStore } from '@/lib/store'
 import { formatGrade, numberDisplayFor } from '@/lib/grade-display'
 import { getTranscript } from '@/lib/grades-api'
+import { supportsPage } from '@/lib/constants'
 import {
   getMissingAssignments,
   periodStatus,
@@ -152,7 +153,7 @@ export function GpaWidget({ classes }) {
               Cumulative if grades hold: <span className="font-semibold tabular-nums">{cumulative.toFixed(4)}</span>
               <span className="text-muted-foreground"> (now {transcript.weighted?.toFixed(4)})</span>
             </p>
-          ) : (
+          ) : supportsPage(user?.platform, '/academics/transcripts') && (
             <button
               type="button"
               onClick={loadTranscript}

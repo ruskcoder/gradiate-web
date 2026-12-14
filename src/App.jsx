@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useMatch } from 'react-router-dom';
 import './App.css';
 import './assets/css/main.css';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -25,7 +25,7 @@ import { useCurrentUser, homePath } from '@/lib/store';
 import { migrateBellSchedules, BELL_SCHEDULES_VERSION } from '@/lib/bell-schedules';
 import { toast } from "sonner"
 import { Toaster } from '@/components/ui/sonner';
-import { API_URL } from '@/lib/constants';
+import { API_URL, supportsPage } from '@/lib/constants';
 import { Megaphone } from 'lucide-react';
 import { applyColorTheme, applyThemeVars } from '@/lib/apply-color-theme';
 import { themeFromSeed, wallpaperSeedFor } from '@/lib/wallpaper-theme';
@@ -72,6 +72,7 @@ export async function showWebNotificationsForUser(currentUser, loggingIn = false
 }
 
 function ProtectedRoute({ children }) {
+  const { pathname } = useLocation();
   const currentUserIndex = useStore((state) => state.currentUserIndex);
   const users = useStore((state) => state.users);
   const notLogged = currentUserIndex === -1 || users.length === 0;
@@ -80,10 +81,27 @@ function ProtectedRoute({ children }) {
     return <Navigate to="/login" replace />;
   }
 
+  // A bookmark, or the page open while switching accounts, can point at
+  // something this account's platform doesn't have.
+  const user = users[currentUserIndex];
+  if (!supportsPage(user?.platform, pathname)) {
+    return <Navigate to={homePath(user)} replace />;
+  }
+
   return <MainLayout>{children}</MainLayout>;
 }
 
 export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
+  );
+}
+
+function AppContent() {
+  // The login page has its own fixed light look, whatever the account's theme.
+  const onLogin = !!useMatch('/login');
   const currentUserIndex = useStore((state) => state.currentUserIndex);
   const users = useStore((state) => state.users);
   const currentUser = useCurrentUser();
@@ -113,6 +131,10 @@ export default function App() {
   // from the chosen colour theme.
   const wallpaperSeed = wallpaperSeedFor(currentUser);
   useEffect(() => {
+    if (onLogin) {
+      applyThemeVars({});
+      return;
+    }
     if (wallpaperSeed) {
       applyThemeVars(themeFromSeed(wallpaperSeed));
       return;
@@ -121,7 +143,7 @@ export default function App() {
 
     applyColorTheme(currentUser.colorTheme).catch(() => {});
 
-  }, [currentUser?.colorTheme, isDarkMode, wallpaperSeed]);
+  }, [currentUser?.colorTheme, isDarkMode, wallpaperSeed, onLogin]);
 
   useEffect(() => {
     const isDark = document.documentElement.classList.contains('dark')
@@ -138,34 +160,32 @@ export default function App() {
   }, [])
 
   return (
-    <ThemeProvider defaultTheme="light" storageKey="gradiate-theme">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={notLogged ? <Navigate to="/login" replace /> : <Navigate to={homePath(currentUser)} replace />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/grades" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
-          <Route path="/calendar" element={<ProtectedRoute><CalendarPage /></ProtectedRoute>} />
-          <Route path="/grades/whatif" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
-          <Route path="/statistics/history" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
-          <Route path="/statistics/timeline" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
-          <Route path="/statistics/timetravel" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
-          <Route path="/statistics/impacts" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
-          <Route path="/statistics/missing" element={<ProtectedRoute><MissingWork /></ProtectedRoute>} />
-          <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-          <Route path="/academics/attendance" element={<ProtectedRoute><Attendance /></ProtectedRoute>} />
-          <Route path="/academics/schedules" element={<ProtectedRoute><Schedules /></ProtectedRoute>} />
-          <Route path="/academics/transcripts" element={<ProtectedRoute><PinGate title="Transcripts"><Transcripts /></PinGate></ProtectedRoute>} />
-          <Route path="/academics/report-card" element={<ProtectedRoute><ReportCard /></ProtectedRoute>} />
-          <Route path="/academics/progress-report" element={<ProtectedRoute><ProgressReport /></ProtectedRoute>} />
-          <Route path="/academics/teachers" element={<ProtectedRoute><Teachers /></ProtectedRoute>} />
-          <Route path="/academics/schedule-editor" element={<ProtectedRoute><ScheduleEditor /></ProtectedRoute>} />
-          <Route path="/calculators/final-exam" element={<ProtectedRoute><FinalExamCalculator /></ProtectedRoute>} />
-          <Route path="/calculators/gpa-rank" element={<ProtectedRoute><PinGate title="GPA & Rank"><GPARankCalculator /></PinGate></ProtectedRoute>} />
-          <Route path="*" element={<div className="p-6">Not Found</div>} />
-        </Routes>
-      </BrowserRouter>
-      <Toaster theme={currentUser?.theme || "light"} />
+    <ThemeProvider defaultTheme="light" storageKey="gradiate-theme" forcedTheme={onLogin ? "light" : undefined}>
+      <Routes>
+        <Route path="/" element={notLogged ? <Navigate to="/login" replace /> : <Navigate to={homePath(currentUser)} replace />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        <Route path="/grades" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
+        <Route path="/calendar" element={<ProtectedRoute><CalendarPage /></ProtectedRoute>} />
+        <Route path="/grades/whatif" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
+        <Route path="/statistics/history" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
+        <Route path="/statistics/timeline" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
+        <Route path="/statistics/timetravel" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
+        <Route path="/statistics/impacts" element={<ProtectedRoute><Grades /></ProtectedRoute>} />
+        <Route path="/statistics/missing" element={<ProtectedRoute><MissingWork /></ProtectedRoute>} />
+        <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+        <Route path="/academics/attendance" element={<ProtectedRoute><Attendance /></ProtectedRoute>} />
+        <Route path="/academics/schedules" element={<ProtectedRoute><Schedules /></ProtectedRoute>} />
+        <Route path="/academics/transcripts" element={<ProtectedRoute><PinGate title="Transcripts"><Transcripts /></PinGate></ProtectedRoute>} />
+        <Route path="/academics/report-card" element={<ProtectedRoute><ReportCard /></ProtectedRoute>} />
+        <Route path="/academics/progress-report" element={<ProtectedRoute><ProgressReport /></ProtectedRoute>} />
+        <Route path="/academics/teachers" element={<ProtectedRoute><Teachers /></ProtectedRoute>} />
+        <Route path="/academics/schedule-editor" element={<ProtectedRoute><ScheduleEditor /></ProtectedRoute>} />
+        <Route path="/calculators/final-exam" element={<ProtectedRoute><FinalExamCalculator /></ProtectedRoute>} />
+        <Route path="/calculators/gpa-rank" element={<ProtectedRoute><PinGate title="GPA & Rank"><GPARankCalculator /></PinGate></ProtectedRoute>} />
+        <Route path="*" element={<div className="p-6">Not Found</div>} />
+      </Routes>
+      <Toaster theme={isDarkMode ? "dark" : "light"} />
     </ThemeProvider>
   );
 }

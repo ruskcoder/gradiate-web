@@ -28,12 +28,29 @@
     @apply flex flex-col items-center justify-center;
 }
 
-/* Wizard step transitions. Only the active step is ever mounted at a time; the
-   horizontal slide between steps is driven by Framer Motion (AnimatePresence +
-   translateX) in Login.jsx. This wrapper just clips the sliding content and
-   smoothly animates the container height as each step's content changes size. */
+/* Wizard step transitions. During a step change the old and new steps share one
+   grid cell and slide sideways together (Framer Motion, in Login.jsx) while the
+   height eases to the new step's. Keep the timing equal to STEP_TRANSITION there.
+   The negative margin cancels the card's p-6, so steps slide to the card's edge
+   rather than being cut off inside its padding. */
 .login-step-viewport {
-    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    margin-inline: -1.5rem;
     overflow: hidden;
-    transition: height 320ms ease;
+    overflow: clip;
+    transition: height 800ms cubic-bezier(0.4, 0, 0.1, 1);
+}
+
+.login-step {
+    grid-area: 1 / 1;
+    min-width: 0;
+    padding-inline: 1.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-step-viewport {
+        transition: none;
+    }
 }

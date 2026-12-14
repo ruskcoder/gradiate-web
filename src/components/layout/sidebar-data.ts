@@ -13,6 +13,7 @@ import {
   CalendarDays
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
+import { supportsPage } from "@/lib/constants"
 
 interface NavItem {
   title: string
@@ -82,4 +83,11 @@ export const sidebarData: SidebarData = {
       ],
     },
   ],
+}
+
+/** The navigation for one platform, without the pages it has no data for. */
+export function navFor(platform: string | undefined): NavItem[] {
+  return sidebarData.navMain.map((item) =>
+    item.items ? { ...item, items: item.items.filter((sub) => supportsPage(platform, sub.url)) } : item
+  )
 }

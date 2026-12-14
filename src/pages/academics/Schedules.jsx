@@ -170,6 +170,9 @@ export default function Schedules() {
                 <Spinner className='mt-20 size-8' />
               </div>
             )}
+            {!loading && schedule.length === 0 && (
+              <p className="text-muted-foreground text-center py-8">No class schedule available</p>
+            )}
             <ListItemsList>
               {schedule.map((course, idx) => (
                 <ListItem

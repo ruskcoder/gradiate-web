@@ -34,13 +34,14 @@ export function RingGradeStat({ grade, whatif = false, whatifGrade = null }) {
   const currentUser = useCurrentUser()
   const numberDisplay = numberDisplayFor(currentUser)
   const numeric = parseFloat(grade)
-  const displayGrade = formatGrade(numeric, numberDisplay)
+  // Pass a missing grade through as blank; NaN would print as "NaN".
+  const displayGrade = formatGrade(Number.isFinite(numeric) ? numeric : grade, numberDisplay)
   return (
     <Item className="stat-card block w-fit" variant="outline">
       <ItemContent className="w-fit">
         <ProgressCircle
           className="w-40 h-40"
-          value={numeric}
+          value={Number.isFinite(numeric) ? numeric : 0}
           text={displayGrade}
           label={whatif ? "From": "Overall"}
           label2={ whatif && whatifGrade !== null && whatifGrade !== undefined ? formatGrade(parseFloat(whatifGrade), numberDisplay) : null }
@@ -83,7 +84,9 @@ export function CategoryGradeStat({ categoryData }) {
   const categoryName = categoryData.category || Object.keys(categoryData)[0]
   const data = typeof categoryData.category === 'string' ? categoryData : categoryData[categoryName]
 
-  const percent = formatGrade(parseFloat(data.percent || data.categoryPoints || 0), numberDisplay)
+  // '' is a category with nothing graded yet, which is not the same as 0%.
+  const ungraded = data.percent === ''
+  const percent = formatGrade(ungraded ? '' : parseFloat(data.percent || data.categoryPoints || 0), numberDisplay)
 
   return (
     <Popover>
@@ -109,7 +112,7 @@ export function CategoryGradeStat({ categoryData }) {
           <div className="grid gap-2">
             <div className="grid grid-cols-2 items-center gap-4">
               <span className="text-sm font-medium">Percent:</span>
-              <span className="text-sm">{data.percent}</span>
+              <span className="text-sm">{ungraded ? percent : data.percent}</span>
             </div>
             {data.studentsPoints !== undefined && (
               <>
