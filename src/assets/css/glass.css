@@ -129,6 +129,9 @@
  * The blur sits on a pseudo-element rather than the pane itself: backdrop-filter
  * on the pane would make it the containing block for every position:fixed
  * element inside it. isolation keeps the z-index:-1 layer inside the pane.
+ *
+ * Keep -webkit-backdrop-filter BEFORE backdrop-filter: the other way round, the
+ * production CSS optimizer drops the standard one and Chrome shows no blur.
  */
 :root[data-ui="glass"] [data-slot="sidebar-inset"],
 :root[data-ui="glass"] [data-slot="sidebar-inner"] {
@@ -151,16 +154,16 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--glass-pane);
-  backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   pointer-events: none;
 }
 
 /* Mobile sidebar opens as a sheet; give it the same glass. */
 :root[data-ui="glass"] [data-slot="sidebar"][data-mobile="true"] {
   background: var(--popover);
-  backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* ---------- Panels ---------- */
@@ -197,8 +200,8 @@
 :root[data-ui="glass"] [data-slot="button"].bg-background {
   border-color: transparent;
   background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
-  backdrop-filter: blur(16px) saturate(1.5);
   -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
 }
 :root[data-ui="glass"] [data-slot="button"].bg-background:hover {
   background-color: color-mix(in oklch, var(--foreground) 13%, transparent);
@@ -243,8 +246,8 @@
   .command-palette
 ) {
   background-color: var(--popover);
-  backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* ---------- Fallbacks ---------- */
