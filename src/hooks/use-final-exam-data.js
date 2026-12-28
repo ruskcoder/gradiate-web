@@ -59,7 +59,10 @@ export function useFinalExamData() {
   const [semesterId, setSemesterId] = React.useState(null)
   const attemptedRef = React.useRef(new Set())
   const mountedRef = React.useRef(true)
-  React.useEffect(() => () => { mountedRef.current = false }, [])
+  React.useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const applyMeta = React.useCallback((tree, list, term) => {
     const f = tree?.length ? tree : flatForest(list)

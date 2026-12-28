@@ -9,6 +9,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { safeHttpUrl } from '@/lib/safe-url'
 import Canvas from '@/assets/img/canvas.png'
 
 export function ShortcutEditDialog({ open, onOpenChange, shortcut, onSave }) {
@@ -43,13 +44,6 @@ export function ShortcutEditDialog({ open, onOpenChange, shortcut, onSave }) {
     }
   }
 
-  const normalizeUrl = (urlStr) => {
-    if (!urlStr.includes('://')) {
-      return `https://${urlStr}`
-    }
-    return urlStr
-  }
-
   const handleDetectFavicon = async () => {
     if (!url.trim()) {
       setError('Please enter a URL first')
@@ -59,8 +53,7 @@ export function ShortcutEditDialog({ open, onOpenChange, shortcut, onSave }) {
     setError('')
     setIsLoadingFavicon(true)
     try {
-      const normalizedUrl = normalizeUrl(url)
-      const urlObj = new URL(normalizedUrl)
+      const urlObj = new URL(safeHttpUrl(url))
       
       if (urlObj.hostname.includes('instructure')) {
         setImage(Canvas)
@@ -87,7 +80,11 @@ export function ShortcutEditDialog({ open, onOpenChange, shortcut, onSave }) {
       return
     }
     
-    const normalizedUrl = normalizeUrl(url)
+    const normalizedUrl = safeHttpUrl(url)
+    if (!normalizedUrl) {
+      setError('Invalid URL. Please enter a valid website URL.')
+      return
+    }
     
     onSave({
       title,

@@ -51,12 +51,9 @@ export default function Teachers() {
 
   const getInitials = (name) => {
     if (!name) return ''
-    const parts = name.split(',').map((p) => p.trim())
-    if (parts.length === 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase()
-    }
-    const words = name.split(' ')
-    return (words[0][0] + (words[1]?.[0] || '')).toUpperCase()
+    const parts = name.split(',').map((p) => p.trim()).filter(Boolean)
+    const words = parts.length === 2 ? parts : name.split(/[\s,]+/).filter(Boolean)
+    return words.slice(0, 2).map((w) => w[0]).join('').toUpperCase()
   }
 
   const handleCopyEmail = (email, idx) => {

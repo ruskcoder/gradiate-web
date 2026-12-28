@@ -229,7 +229,7 @@ export default function ReportCard() {
                     {filteredRows.map((row, rowIdx) => (
                       <TableRow key={rowIdx}>
                         {displayColumns.map((col) => {
-                          const cellValue = row[col] || ''
+                          const cellValue = row[col] ?? ''
                           const isComparisonColumn = ['second', 'third'].includes(col)
                           const difference = isComparisonColumn ? getGradeDifference(row, col) : null
 

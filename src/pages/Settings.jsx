@@ -716,6 +716,8 @@ export default function Settings() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
+                // Empty the store too: a load finishing now would write the accounts back.
+                useStore.setState({ users: [], currentUserIndex: -1, session: {}, cache: {} })
                 localStorage.clear()
                 sessionStorage.clear()
                 await deleteAllWallpapers()

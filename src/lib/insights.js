@@ -4,6 +4,7 @@
 
 import { getGpaConfig, letterForGrade, weightedScaleFor } from '@/lib/GPAConfigs'
 import { combineCategories, scoreNeeded } from '@/lib/category-math'
+import { splitCourseKey } from '@/lib/course-key'
 
 export const courseKeyOf = (c) => `${c.course}|${c.name}`
 
@@ -36,7 +37,7 @@ export function getCurrentClasses(user) {
       const p = parseNum(entries[i].average)
       if (p !== null && p !== average) { prevAverage = p; break }
     }
-    const [course, name] = key.split('|')
+    const [course, name] = splitCourseKey(key)
     classes.push({
       key,
       course,
@@ -46,6 +47,7 @@ export function getCurrentClasses(user) {
       delta: average !== null && prevAverage !== null ? average - prevAverage : null,
       categories: latest.categories || {},
       scores: latest.scores || [],
+      averageType: latest.averageType,
     })
   }
   classes.sort((a, b) => a.name.localeCompare(b.name))
@@ -110,7 +112,7 @@ export function getMissingAssignments(classes) {
   const out = []
   for (const cls of classes || []) {
     const scores = cls.scores || []
-    const base = parseNum(cls.average) ?? recalculateAverage(cls.categories, scores)
+    const base = parseNum(cls.average) ?? recalculateAverage(cls.categories, scores, cls.averageType)
     scores.forEach((s, idx) => {
       const badges = s.badges || []
       const isMissing = badges.includes('missing')
@@ -121,10 +123,10 @@ export function getMissingAssignments(classes) {
       if (base !== null && cls.categories && Object.keys(cls.categories).length) {
         const total = parseNum(s.totalPoints) || 100
         const patched = scores.map((x, i) => (i === idx ? { ...x, score: total, totalPoints: total } : x))
-        const after = recalculateAverage(cls.categories, patched)
+        const after = recalculateAverage(cls.categories, patched, cls.averageType)
         const before = recalculateAverage(cls.categories, scores.map((x, i) => (
           i === idx ? { ...x, score: 0, totalPoints: total } : x
-        )))
+        )), cls.averageType)
         if (after !== null && before !== null) gain = after - before
       }
       const baseId = `${cls.key || courseKeyOf(cls)}|${s.name}|${s.dateDue || ''}`

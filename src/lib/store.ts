@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { toast } from 'sonner';
 import { PLATFORMS } from './constants';
 
 type Platform = typeof PLATFORMS[number] | 'demo';
@@ -184,6 +185,8 @@ export interface User {
           scores: any[];
           // Present only for a multi-term semester roll-up (Skyward SM1/SM2).
           groups?: Record<string, any>;
+          // How the categories combine (see lib/category-math).
+          averageType?: string;
         }>
       >
     >;
@@ -283,6 +286,7 @@ function mergeClassesIntoHistory(
         // What-If ran on a semester with the wrong math.
         groups:
           classData.groups && typeof classData.groups === 'object' ? classData.groups : undefined,
+        averageType: classData.averageType,
       });
     }
   }
@@ -445,6 +449,28 @@ interface UserStore {
   clearGradesStore: () => void;
 }
 
+/**
+ * localStorage, except that a full disk quota doesn't throw. The write happens
+ * inside every `set`, so an uncaught QuotaExceededError used to surface as a
+ * failed grades load once enough history had piled up.
+ */
+let warnedStorageFull = false;
+const safeLocalStorage = {
+  getItem: (name: string) => localStorage.getItem(name),
+  removeItem: (name: string) => localStorage.removeItem(name),
+  setItem: (name: string, value: string) => {
+    try {
+      localStorage.setItem(name, value);
+      warnedStorageFull = false;
+    } catch (e) {
+      console.error('Could not save to localStorage:', e);
+      if (warnedStorageFull) return;
+      warnedStorageFull = true;
+      toast('Storage is full, so new changes are not being saved. Clear grades history in Settings to free space.');
+    }
+  },
+};
+
 export const useStore = create<UserStore>()(
   persist(
     (set, get) => ({
@@ -538,13 +564,12 @@ export const useStore = create<UserStore>()(
           if (index < newIndex) newIndex -= 1;
           if (newIndex >= newUsers.length) newIndex = newUsers.length - 1;
 
-          if (!removingCurrent) return { users: newUsers, currentUserIndex: newIndex };
-
           const removedScope = `${accountKey(state.users[index]!)}::`;
           const cache: Record<string, any> = {};
           for (const key of Object.keys(state.cache)) {
             if (!key.startsWith(removedScope)) cache[key] = state.cache[key];
           }
+          if (!removingCurrent) return { users: newUsers, currentUserIndex: newIndex, cache };
           return {
             users: newUsers,
             currentUserIndex: newIndex,
@@ -553,6 +578,8 @@ export const useStore = create<UserStore>()(
             session: {},
             cache,
             privacyUnlocked: false,
+            gradeChanges: [],
+            viewedGradeChanges: {},
           };
         });
       },
@@ -837,6 +864,7 @@ export const useStore = create<UserStore>()(
     }),
     {
       name: 'user-store', 
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         users: state.users,
         currentUserIndex: state.currentUserIndex,

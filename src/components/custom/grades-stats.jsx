@@ -27,7 +27,7 @@ const CATEGORY_COLORS = {
 }
 
 export const categoryColor = (category) => {
-  return CATEGORY_COLORS[category.toLowerCase()] ?? "#6b7280"
+  return CATEGORY_COLORS[String(category ?? '').toLowerCase()] ?? "#6b7280"
 }
 
 export function RingGradeStat({ grade, whatif = false, whatifGrade = null }) {

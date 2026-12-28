@@ -30,39 +30,29 @@ function setCachedValue(key: string, value: any): void {
 }
 
 /**
- * Handles authentication errors by redirecting to login with username prefilled
- * Keeps user data intact, only requires password update
+ * Handles authentication errors by redirecting to login, which prefills the
+ * active account from the store. Keeps user data intact, only requires password
+ * update. The status decides, not the message: the API answers 401 for every
+ * sign-in problem, and matching words like "Invalid" sent people to re-enter
+ * their password over an unrelated error.
  */
 function handleAuthError(response: Response, data: any, user: any): void {
-  const msg: string = data?.message || '';
-  const isAuthError = response.status === 401 ||
-    // A data call needing a fresh ClassLink 2FA answer can't be resolved inline —
-    // bounce to the login screen to re-verify.
-    data?.mfaRequired === true ||
-    msg.includes('Invalid') ||
-    msg.includes('password') ||
-    msg.includes('Session') ||
-    msg.includes('PIN') ||
-    msg.includes('image') ||
-    msg.includes('two-factor') ||
-    msg.includes('ClassLink');
+  // A data call needing a fresh ClassLink 2FA answer can't be resolved inline —
+  // bounce to the login screen to re-verify.
+  const isAuthError = response.status === 401 || data?.mfaRequired === true;
 
   if (isAuthError && user?.username) {
-    // Keep user in store, just redirect to login to update password
-    const params = new URLSearchParams();
-    params.set('username', user.username);
-    params.set('reason', 'password_expired');
-    if (user.district) params.set('district', user.district);
-    if (user.link) params.set('link', user.link);
-    if (user.platform) params.set('platform', user.platform);
-    if (user.loginType) params.set('loginType', user.loginType);
-    if (user.code) params.set('code', user.code);
-    
-    const loginUrl = `/login?${params.toString()}`;
-    window.location.href = loginUrl;
-    
+    window.location.href = '/login?reason=password_expired';
+
     throw new Error('Password expired - redirecting to login');
   }
+}
+
+/** Throws when the active account changed while a request was in flight, so one
+ *  account's session and grades are never saved onto another. */
+function assertSameAccount(user: User): void {
+  const now = currentUser();
+  if (!now || accountKey(now) !== accountKey(user)) throw new Error('Account changed while loading');
 }
 
 /**
@@ -233,6 +223,7 @@ async function fetchEndpoint(
   });
 
   const data = await response.json();
+  assertSameAccount(user);
 
   if (!response.ok || data.success == false) {
     handleAuthError(response, data, user);
@@ -301,8 +292,10 @@ export async function* getClasses(term?: string) {
   });
 
   if (!response.ok) {
-    handleAuthError(response, { message: 'Failed to fetch classes' }, user);
-    throw new Error('Failed to fetch classes with status code ' + response.status);
+    const failure = await response.json().catch(() => null);
+    assertSameAccount(user);
+    handleAuthError(response, failure, user);
+    throw new Error(failure?.message || 'Failed to fetch classes with status code ' + response.status);
   }
 
   const reader = response.body?.getReader();
@@ -333,6 +326,7 @@ export async function* getClasses(term?: string) {
       for (const chunk of chunks) {
         if (chunk.trim()) {
           const data = JSON.parse(chunk);
+          assertSameAccount(user);
           throwIfFailed(data);
 
           if (data.percent !== undefined && data.message !== undefined) {
@@ -356,6 +350,7 @@ export async function* getClasses(term?: string) {
 
     if (buffer.trim()) {
       const data = JSON.parse(buffer);
+      assertSameAccount(user);
       throwIfFailed(data);
       if (data.success === true) {
         if (data.session) setSession(data.session);

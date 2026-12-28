@@ -301,7 +301,7 @@ export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditP
         onEditPercentage('')
       } else {
         const parsed = parseFloat(raw.replace('%', ''))
-        onEditPercentage(!isNaN(parsed) ? parsed : 0)
+        if (!isNaN(parsed)) onEditPercentage(parsed)
       }
     }
     setIsEditing(false)
@@ -377,10 +377,10 @@ export function ClassGradesItem({ scoreData, onRemove, onToggleExcluded, onEditP
                     if (cancelInline.current) setIsEditing(false)
                     else handleSavePercentage()
                   }}
-                  className={`block font-semibold tracking-wide text-[1.35rem] ${textColor} text-center rounded-sm px-2 py-[2px] mr-[4px] w-[76px] outline-none cursor-text hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50 ${gradeColor} ${scoreData.badges.includes('dropped') || scoreData.excluded ? 'line-through' : ''}`}
+                  className={`block font-semibold tracking-wide text-[1.35rem] ${textColor} text-center rounded-sm px-2 py-[2px] mr-[4px] w-[76px] outline-none cursor-text hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50 ${gradeColor} ${scoreData.badges?.includes('dropped') || scoreData.excluded ? 'line-through' : ''}`}
                 />
               ) : (
-                <span className={`relative overflow-hidden block font-semibold tracking-wide text-[1.35rem] ${textColor} text-center rounded-sm px-2 py-[2px] mr-[4px] min-w-[76px] ${gradeColor} ${scoreData.badges.includes('dropped') || scoreData.excluded ? 'line-through' : ''}`}>
+                <span className={`relative overflow-hidden block font-semibold tracking-wide text-[1.35rem] ${textColor} text-center rounded-sm px-2 py-[2px] mr-[4px] min-w-[76px] ${gradeColor} ${scoreData.badges?.includes('dropped') || scoreData.excluded ? 'line-through' : ''}`}>
                   {hideColors && <span aria-hidden className={`absolute inset-0 pointer-events-none ${GRADE_SCRIM}`} />}
                   <span className="relative z-1">{formattedGrade}</span>
                 </span>

@@ -21,7 +21,7 @@ import GPARankCalculator from './pages/calculators/GPA-Rank';
 import MissingWork from './pages/statistics/MissingWork';
 import { PinGate } from '@/components/custom/pin-gate';
 import { useStore } from '@/lib/store';
-import { useCurrentUser, homePath } from '@/lib/store';
+import { accountKey, useCurrentUser, homePath } from '@/lib/store';
 import { migrateBellSchedules, BELL_SCHEDULES_VERSION } from '@/lib/bell-schedules';
 import { toast } from "sonner"
 import { Toaster } from '@/components/ui/sonner';
@@ -35,7 +35,7 @@ export async function showWebNotificationsForUser(currentUser, loggingIn = false
   if (!currentUser) return
 
   try {
-    const resp = await fetch(`${API_URL}web-notifications?username=${encodeURIComponent(currentUser.username)}`)
+    const resp = await fetch(`${API_URL}web-notifications`)
     if (!resp.ok) return
     const body = await resp.json()
     const items = Array.isArray(body?.data) ? body.data : []
@@ -62,7 +62,11 @@ export async function showWebNotificationsForUser(currentUser, loggingIn = false
     }
 
     try {
-      useStore.getState().changeUserData('lastLogin', new Date().toISOString())
+      const { currentUser: activeUser, changeUserData } = useStore.getState()
+      const active = activeUser()
+      if (active && accountKey(active) === accountKey(currentUser)) {
+        changeUserData('lastLogin', new Date().toISOString())
+      }
     } catch (e) {
       console.error(e);
     }

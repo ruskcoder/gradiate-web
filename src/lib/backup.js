@@ -1,5 +1,6 @@
 import { useStore } from '@/lib/store'
 import { APP_NAME } from '@/lib/constants'
+import { isPlainObject, isSnapshot, isValidSection, pickTerms } from '@/lib/backup-checks'
 
 const FORMAT = 'gradiate-backup'
 const VERSION = 1
@@ -36,11 +37,6 @@ export function exportBackup(user) {
   URL.revokeObjectURL(url)
 }
 
-/** True for a plain object — `typeof null` is also 'object', and an array isn't one. */
-function isPlainObject(v) {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
 /**
  * Union two per-course snapshot histories, deduped by timestamp.
  *
@@ -60,7 +56,7 @@ function mergeHistory(current = {}, incoming = {}) {
       const theirs = Array.isArray(incomingTerm[course]) ? incomingTerm[course] : []
       const byTime = new Map()
       for (const e of [...mine, ...theirs]) {
-        if (!isPlainObject(e) || typeof e.loadedAt !== 'number') continue
+        if (!isSnapshot(e)) continue
         byTime.set(e.loadedAt, e)
       }
       out[term][course] = [...byTime.values()].sort((a, b) => a.loadedAt - b.loadedAt)
@@ -87,33 +83,31 @@ export async function importBackup(file) {
   if (!user) throw new Error('No account selected.')
 
   let restored = 0
+  let skipped = 0
   for (const k of PORTABLE_KEYS) {
     const value = payload.data[k]
     if (value === undefined) continue
     if (k === 'gradesStore') {
       // A hand-edited backup can carry anything here; only merge a real object.
-      if (!isPlainObject(value)) continue
+      if (!isPlainObject(value)) { skipped++; continue }
       const cur = user.gradesStore
       changeUserData('gradesStore', {
         ...cur,
-        ...value,
-        initialTerm: cur.initialTerm || value.initialTerm || '',
-        termList: cur.termList?.length
-          ? cur.termList
-          : Array.isArray(value.termList)
-            ? value.termList
-            : [],
+        ...pickTerms(cur, value),
         history: mergeHistory(cur.history, value.history),
         // Describes this device's own last load; a backup's could be out of step
         // with the term list kept above.
         lastClasses: cur.lastClasses,
         lastLoadedAt: cur.lastLoadedAt,
       })
+    } else if (!isValidSection(k, value)) {
+      skipped++
+      continue
     } else {
       changeUserData(k, value)
     }
     restored++
   }
   const other = payload.account?.username && payload.account.username !== user.username
-  return `Restored ${restored} sections${other ? ` (from account ${payload.account.username})` : ''}.`
+  return `Restored ${restored} sections${skipped ? `, skipped ${skipped} that weren't valid` : ''}${other ? ` (from account ${payload.account.username})` : ''}.`
 }

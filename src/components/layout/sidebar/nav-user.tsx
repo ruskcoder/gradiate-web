@@ -25,6 +25,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { accountKey, homePath, useCurrentUser, useStore, type User } from '@/lib/store';
+import { deleteWallpaper } from '@/lib/wallpaper';
 
 function AccountIdentity({ user }: { user: User }) {
   return (
@@ -56,7 +57,8 @@ export function NavUser() {
     location.href = homePath(useStore.getState().currentUser());
   };
 
-  const logOut = () => {
+  const logOut = async () => {
+    await deleteWallpaper(accountKey(user)).catch(() => {});
     useStore.getState().removeUser(currentUserIndex);
     const next = useStore.getState().currentUser();
     location.href = next ? homePath(next) : "/login";

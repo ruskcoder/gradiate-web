@@ -118,7 +118,7 @@ export default function ProgressReport() {
   }, [previousReport])
 
   const getGradeDifference = (course, currentGrade) => {
-    if (!previousGradesMap[course] || !currentGrade || currentReportIndex <= 0) return null
+    if (!Number.isFinite(previousGradesMap[course]) || currentReportIndex <= 0) return null
     const current = parseFloat(currentGrade)
     if (isNaN(current)) return null
     const previous = previousGradesMap[course]
@@ -183,7 +183,7 @@ export default function ProgressReport() {
                     {filteredRows.map((row, rowIdx) => (
                       <TableRow key={rowIdx}>
                         {displayColumns.map((col) => {
-                          const cellValue = row[col] || ''
+                          const cellValue = row[col] ?? ''
                           const isGradeColumn = col === 'grade'
                           const difference = isGradeColumn ? getGradeDifference(row.course, cellValue) : null
                           

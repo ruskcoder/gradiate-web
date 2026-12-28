@@ -13,6 +13,7 @@ import { gradeAndColor, ClassGradesList, ClassGradesItem } from '@/components/cu
 import { categoryColor } from '@/components/custom/grades-stats';
 import { formatGrade, numberDisplayFor } from '@/lib/grade-display';
 import { useCurrentUser } from '@/lib/store';
+import { parseNum } from '@/lib/insights';
 
 export const TimelinePage = ({ selectedGrade, term }) => {
   const currentUser = useCurrentUser();
@@ -36,7 +37,7 @@ export const TimelinePage = ({ selectedGrade, term }) => {
     if (courseHistory.length > 0) {
       const firstEntry = courseHistory[0];
       const changes = {};
-      changes.average = { prev: 0, curr: parseFloat(firstEntry.average) || 0, change: parseFloat(firstEntry.average) || 0 };
+      changes.average = { prev: null, curr: parseNum(firstEntry.average), change: null };
       
       const categories = Object.keys(firstEntry.categories || {});
       for (const category of categories) {
@@ -61,10 +62,15 @@ export const TimelinePage = ({ selectedGrade, term }) => {
       const changes = {};
       let hasChanges = false;
 
-      const prevAvg = parseFloat(prevEntry.average) || 0;
-      const currAvg = parseFloat(currEntry.average) || 0;
+      // An ungraded average stays blank rather than counting as a 0.
+      const prevAvg = parseNum(prevEntry.average);
+      const currAvg = parseNum(currEntry.average);
       if (prevAvg !== currAvg) {
-        changes.average = { prev: prevAvg, curr: currAvg, change: currAvg - prevAvg };
+        changes.average = {
+          prev: prevAvg,
+          curr: currAvg,
+          change: prevAvg !== null && currAvg !== null ? currAvg - prevAvg : null,
+        };
         hasChanges = true;
       }
 
@@ -139,7 +145,7 @@ export const TimelinePage = ({ selectedGrade, term }) => {
             </span>
           </ItemTitle>
         </ItemContent>
-        {!isInitial && (
+        {!isInitial && change !== null && (
           <ItemActions>
             <ChangeBadge change={change} />
           </ItemActions>

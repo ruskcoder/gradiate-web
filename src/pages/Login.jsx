@@ -34,7 +34,7 @@ import {
   PLATFORM_MAPPING,
 } from '@/lib/constants';
 import { fetchAuthMethods, fetchDistrictDetails, login } from '@/lib/grades-api';
-import { useStore, homePath } from '@/lib/store';
+import { accountKey, useStore, homePath } from '@/lib/store';
 import { showWebNotificationsForUser } from '@/App';
 import MfaPrompt from '@/components/custom/mfa-prompt';
 
@@ -64,7 +64,13 @@ export default function Login() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const isReauth = searchParams.get('reason') === 'password_expired';
+  // The saved account whose sign-in stopped working, or null for a new login. It
+  // comes from the store, never the URL: a link that could prefill the portal
+  // address would send the password typed here to whatever host it named.
+  const [reauthUser, setReauthUser] = useState(() =>
+    searchParams.get('reason') === 'password_expired' ? useStore.getState().currentUser() : null
+  );
+  const isReauth = !!reauthUser;
   // Signed in already, so this page is adding another account.
   const hadAccounts = useStore((s) => s.users.length > 0 && s.currentUserIndex !== -1);
 
@@ -85,20 +91,20 @@ export default function Login() {
   };
 
   // --- Selection / form state ------------------------------------------------
-  const [platform, setPlatform] = useState(searchParams.get('platform') || 'hac');
-  const [loginType, setLoginType] = useState(searchParams.get('loginType') || 'credentials');
+  const [platform, setPlatform] = useState(reauthUser?.platform || 'hac');
+  const [loginType, setLoginType] = useState(reauthUser?.loginType || 'credentials');
   const [fromCustom, setFromCustom] = useState(false);
-  const [districtName, setDistrictName] = useState(searchParams.get('district') || '');
-  const [link, setLink] = useState(searchParams.get('link') || '');
-  const [code, setCode] = useState(searchParams.get('code') || '');
+  const [districtName, setDistrictName] = useState(reauthUser?.district || '');
+  const [link, setLink] = useState(reauthUser?.link || '');
+  const [code, setCode] = useState(reauthUser?.code || '');
 
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(reauthUser?.username || '');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(
     !isReauth
       ? null
-      : searchParams.get('loginType') === 'token'
+      : reauthUser.loginType === 'token'
         ? 'Your Canvas access token no longer works. Please paste a new one.'
         : 'Your password or 2FA has changed. Please log in again.'
   );
@@ -109,7 +115,7 @@ export default function Login() {
   // the option exists. Seeded from the loginType so a ClassLink
   // re-auth (which lands straight on the form) shows its credential form.
   const [authMethods, setAuthMethods] = useState(() => {
-    const lt = searchParams.get('loginType');
+    const lt = reauthUser?.loginType;
     return {
       credentials: lt !== 'classlinkCredentials' && lt !== 'token',
       classlink: lt === 'classlinkCredentials',
@@ -142,11 +148,6 @@ export default function Login() {
   const [mfaIcons, setMfaIcons] = useState([]);
   const [mfaLoading, setMfaLoading] = useState(false);
   const [mfaError, setMfaError] = useState(null);
-
-  useEffect(() => {
-    const prefillUsername = searchParams.get('username');
-    if (prefillUsername) setUsername(decodeURIComponent(prefillUsername));
-  }, [searchParams]);
 
   useEffect(() => {
     // First source that answers wins; the rest are fallbacks.
@@ -217,6 +218,7 @@ export default function Login() {
     setPassword('');
     setError(null);
     go('form');
+    setReauthUser(null);
     setTimeout(() => setSearch(''), 400);
   };
 
@@ -249,6 +251,7 @@ export default function Login() {
     setDetailsFetched(false);
     setDistrictOptions([]);
     setError(null);
+    setReauthUser(null);
     go('form');
   };
 
@@ -289,9 +292,12 @@ export default function Login() {
    */
   const commitUser = async (data, chosen, answeredMfa) => {
     const existingUsers = useStore.getState().users;
-    const existingUserIndex = existingUsers.findIndex(
-      (u) => u.username === (data.username || username) && u.platform === platform
-    );
+    // A pasted token may belong to someone else; that is a new account, not a
+    // new password for this one.
+    const sameAccount = isReauth && (!isToken || !data.username || data.username === reauthUser.username);
+    const existingUserIndex = sameAccount
+      ? existingUsers.findIndex((u) => accountKey(u) === accountKey(reauthUser))
+      : -1;
 
     const studentId = chosen?.id || data.studentId || '';
     const displayName = chosen?.name || data.name || '';
@@ -299,15 +305,17 @@ export default function Login() {
       loginType === 'classlinkCredentials' ? code || classlinkCodeFromLink(link) : '';
 
     let userIndex;
-    if (isReauth && existingUserIndex !== -1) {
+    if (existingUserIndex !== -1) {
       userIndex = existingUserIndex;
       useStore.getState().switchUser(userIndex);
-      useStore.getState().changeUserData('password', password);
+      useStore.getState().changeUserData('password', isToken ? password.trim() : password);
+      useStore.getState().changeUserData('loginType', loginType);
       useStore.getState().changeUserData('clMFA', answeredMfa);
       useStore.getState().changeUserData('mfaType', answeredMfa ? mfaType : '');
       useStore.getState().changeUserData('code', resolvedCode);
       if (data.link) useStore.getState().changeUserData('link', data.link);
-      if (studentId) useStore.getState().changeUserData('studentId', studentId);
+      // Keep the student a parent already picked; the portal only reports its default.
+      if (studentId && !reauthUser.studentId) useStore.getState().changeUserData('studentId', studentId);
       // Backfill DOB for accounts created before it was captured; only overwrite
       // when the portal actually reported one.
       if (data.dob) useStore.getState().changeUserData('dob', data.dob);
@@ -321,7 +329,7 @@ export default function Login() {
       userIndex = useStore.getState().addUser({
         loginType,
         username: data.username || username,
-        password,
+        password: isToken ? password.trim() : password,
         platform,
         link: data.link || link,
         code: resolvedCode,

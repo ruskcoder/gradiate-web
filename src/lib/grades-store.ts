@@ -1,4 +1,5 @@
 import { useStore, type GradesTermMeta } from './store';
+import { splitCourseKey } from './course-key';
 
 export interface GradesLoad {
   loadedAt: number;
@@ -23,6 +24,7 @@ export interface GradesStore {
         categories: any;
         scores: any[];
         groups?: Record<string, any>;
+        averageType?: string;
       }>
     >
   >;
@@ -60,7 +62,7 @@ export function reconstructClassesFromHistory(term: string): any[] {
     // Get the latest entry for this course
     const latestEntry = courseHistory[courseHistory.length - 1];
     if (!latestEntry) continue;
-    const [course, name] = courseKey.split('|');
+    const [course, name] = splitCourseKey(courseKey);
 
     // Reconstruct the class object
     classes.push({
@@ -72,6 +74,7 @@ export function reconstructClassesFromHistory(term: string): any[] {
       // Kept so a class restored from storage is still recognisable as a
       // multi-term semester roll-up (see the What-If semester guard).
       groups: latestEntry.groups,
+      averageType: latestEntry.averageType,
     });
   }
 
@@ -103,7 +106,7 @@ export function reconstructAllInOneClassesFromHistory(): any[] {
       if (!entries || entries.length === 0) continue;
       const latest = entries[entries.length - 1];
       if (!latest) continue;
-      const [course, name] = courseKey.split('|');
+      const [course, name] = splitCourseKey(courseKey);
       if (hasSnapshot && !byCourse[courseKey]) continue;
       const c = byCourse[courseKey] || { course, name, averages: {} };
       const hasAverage =
@@ -122,6 +125,7 @@ export function reconstructAllInOneClassesFromHistory(): any[] {
           c.scores = latest.scores;
           c.categories = latest.categories;
           c.groups = latest.groups;
+          c.averageType = latest.averageType;
         }
       }
       byCourse[courseKey] = c;
@@ -219,7 +223,7 @@ export function getGradesLoadHistory(term: string): GradesLoad[] {
       const courseHistory = termHistory[courseKey];
       const entryAtTime = courseHistory?.find(e => e.loadedAt === timestamp);
       if (entryAtTime) {
-        const [course, name] = courseKey.split('|');
+        const [course, name] = splitCourseKey(courseKey);
         classesAtTime.push({
           course,
           name,
@@ -227,6 +231,7 @@ export function getGradesLoadHistory(term: string): GradesLoad[] {
           categories: entryAtTime.categories,
           scores: entryAtTime.scores,
           groups: entryAtTime.groups,
+          averageType: entryAtTime.averageType,
         });
       }
     }
@@ -249,7 +254,7 @@ export function reconstructClassDetailFromHistory(
   term: string,
   course: string,
   name: string
-): { average: any; categories: any; scores: any[]; groups?: Record<string, any> } | null {
+): { average: any; categories: any; scores: any[]; groups?: Record<string, any> | undefined; averageType?: string | undefined } | null {
   const { history } = getGradesStore();
   const termHistory = history[term];
   if (!termHistory) return null;
@@ -264,6 +269,7 @@ export function reconstructClassDetailFromHistory(
     // Kept so a class restored from storage is still recognisable as a
     // multi-term semester roll-up (see the What-If semester guard).
     groups: latest.groups,
+    averageType: latest.averageType,
   };
 }
 

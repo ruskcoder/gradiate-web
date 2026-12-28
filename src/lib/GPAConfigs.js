@@ -155,6 +155,8 @@ export const GPA_CONFIGS = {
  */
 export function letterForGrade(num, labels) {
 	if (!Number.isFinite(num)) return null
+	// Bands are whole numbers (80-89, 90-100), so an 89.6 sits between two of them.
+	num = Math.round(num)
 	let highest = null
 	let lowest = null
 	for (const [letter, range] of Object.entries(labels)) {

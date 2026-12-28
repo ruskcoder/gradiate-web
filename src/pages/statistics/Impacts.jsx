@@ -13,6 +13,7 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/chart'
 import { useCurrentUser } from '@/lib/store'
+import { parseNum } from '@/lib/insights'
 import { combineCategories } from '@/lib/category-math'
 
 export const ImpactsPage = ({ selectedGrade, term }) => {
@@ -42,7 +43,7 @@ export const ImpactsPage = ({ selectedGrade, term }) => {
       return {
         time: loadDate,
         timestamp: entry.loadedAt,
-        Average: parseFloat(entry.average) || 0,
+        Average: parseNum(entry.average),
       };
     });
   }, [selectedGrade, currentUser, term]);

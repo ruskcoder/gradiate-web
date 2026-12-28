@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { ShortcutEditDialog } from './shortcut-edit-dialog'
+import { safeHttpUrl } from '@/lib/safe-url'
 import { MoreVertical, Edit, Trash2, Plus } from 'lucide-react'
 import Canvas from '@/assets/img/canvas.png'
 import ClassLink from '@/assets/img/classlink.png'
@@ -21,10 +22,11 @@ const DEFAULT_SHORTCUTS_BASE = [
 const CANVAS_SHORTCUT = { title: 'Canvas', url: 'https://katyisd.instructure.com/', image: Canvas }
 
 function ShortcutCard({ shortcut, onEdit, onDelete }) {
+  const url = safeHttpUrl(shortcut.url)
   return (
     <div className='relative group flex flex-col justify-center items-center rounded-lg overflow-hidden transition hover:bg-muted'>
       <a
-        href={shortcut.url}
+        href={url || undefined}
         target="_blank"
         rel="noopener noreferrer"
         className='shortcut-link flex flex-col justify-center items-center p-2 w-full h-full'
@@ -33,7 +35,7 @@ function ShortcutCard({ shortcut, onEdit, onDelete }) {
           <img src={shortcut.image} alt={shortcut.title} className="w-18" />
         </div>
         <p className='font-medium text-sm'>{shortcut.title}</p>
-        <p className='truncate text-muted-foreground text-xs w-full text-center'>{shortcut.url.split('/')[2]}</p>
+        <p className='truncate text-muted-foreground text-xs w-full text-center'>{url.split('/')[2]}</p>
       </a>
 
       <div className='shortcut-menu absolute top-1 right-1 z-50'>
@@ -85,7 +87,7 @@ export function ShortcutSection() {
         })
       })
     }
-  }, [addShortcut, user, user.id])
+  }, [addShortcut, user])
 
   const shortcuts = user?.shortcuts || []
 

@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/table"
 import { Input } from '@/components/ui/input';
 import { CRHS_BELL_SCHEDULES } from '@/lib/bell-schedules';
+import { parseClock } from '@/lib/insights';
+import { toast } from 'sonner';
 
 export default function Schedules() {
   const navigate = useNavigate();
@@ -81,8 +83,7 @@ export default function Schedules() {
   };
 
   const handlePeriodChange = (index, field, value) => {
-    const newPeriods = [...editingPeriods];
-    newPeriods[index][field] = value;
+    const newPeriods = editingPeriods.map((p, i) => (i === index ? { ...p, [field]: value } : p));
     setEditingPeriods(newPeriods);
   };
 
@@ -92,32 +93,36 @@ export default function Schedules() {
   };
 
   const convertTo24Hour = (time12) => {
-    if (!time12) return '';
-    const [time, ampm] = time12.split(' ');
-    const [hours, minutes] = time.split(':');
-    let hour = parseInt(hours);
-    if (ampm === 'PM' && hour !== 12) hour += 12;
-    if (ampm === 'AM' && hour === 12) hour = 0;
-    return `${String(hour).padStart(2, '0')}:${minutes}`;
+    const total = parseClock(time12);
+    if (total === null) return '';
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
   };
 
   const handleSaveSchedule = () => {
+    const name = scheduleName.trim();
+    if (!name) {
+      toast('Give the bell schedule a name first');
+      return;
+    }
     const periodsWithNames = editingPeriods.map((period, index) => ({
       ...period,
-      name: period.name.trim() || `Period ${index + 1}`
+      name: String(period.name ?? '').trim() || `Period ${index + 1}`
     }));
 
     if (editingSchedule !== null && editingSchedule !== undefined) {
       const newSchedules = [...bellSchedules];
       newSchedules[editingSchedule] = {
         ...bellSchedules[editingSchedule],
+        name,
         periods: periodsWithNames
       };
       setBellSchedules(newSchedules);
-    } else {
-      if (scheduleName.trim()) {
-        setBellSchedules([...bellSchedules, { name: scheduleName, periods: periodsWithNames }]);
+      // The dashboard remembers its schedule by name.
+      if (currentUser?.activeBellSchedule === bellSchedules[editingSchedule].name) {
+        changeUserData('activeBellSchedule', name);
       }
+    } else {
+      setBellSchedules([...bellSchedules, { name, periods: periodsWithNames }]);
     }
     setEditingSchedule(null);
     setEditingPeriods([]);

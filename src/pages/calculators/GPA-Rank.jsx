@@ -46,7 +46,6 @@ export default function GPARankCalculator() {
     { id: 1, gpa: '', rank: '' },
     { id: 2, gpa: '', rank: '' }
   ])
-  const [nextCourseId, setNextCourseId] = useState(1)
   const [nextRankId, setNextRankId] = useState(3)
   const [defaultGPAType, setDefaultGPAType] = useState('katyWeighted')
   const [currentRank, setCurrentRank] = useState(null)
@@ -54,14 +53,43 @@ export default function GPARankCalculator() {
 
   const showTitle = true
 
+  const restoreSaved = () => {
+    const currentUser = useStore.getState().currentUser()
+
+    if (currentUser?.customCourses?.length > 0) {
+      const customCourses = currentUser.customCourses.map((course, index) => ({
+        id: index + 1,
+        uniqueId: `c-${index + 1}`,
+        source: 'custom',
+        courseCode: '',
+        courseName: course.courseName,
+        grade: course.grade,
+        credit: 1,
+        type: course.type,
+        isDeleted: false
+      }))
+      setCourses(prev => [...customCourses, ...prev.filter(c => c.source !== 'custom')])
+    }
+
+    if (currentUser?.rankDataPoints?.length > 0) {
+      setRankDataPoints(currentUser.rankDataPoints.map((point, index) => ({
+        id: index + 1,
+        gpa: Number.isFinite(point?.gpa) ? String(point.gpa) : '',
+        rank: Number.isFinite(point?.rank) ? String(point.rank) : ''
+      })))
+      setNextRankId(currentUser.rankDataPoints.length + 1)
+    }
+
+    const scale = weightedScaleFor(currentUser)
+    setDefaultGPAType(scale)
+    setGpaType(scale)
+  }
+
   useEffect(() => {
     const loadTranscript = async () => {
       try {
 
         const currentUser = useStore.getState().currentUser()
-
-        // Determine GPA type based on user's district
-        const gpaTypeToUse = weightedScaleFor(currentUser)
 
         const data = await getTranscript()
         if (data.success && data.transcriptData) {
@@ -111,37 +139,14 @@ export default function GPARankCalculator() {
             )
           }
 
-          if (currentUser?.customCourses && currentUser.customCourses.length > 0) {
-            const customCourses = currentUser.customCourses.map((course, index) => ({
-              id: nextCourseId + index,
-              uniqueId: `c-${nextCourseId + index}`,
-              source: 'custom',
-              courseCode: '',
-              courseName: course.courseName,
-              grade: course.grade,
-              credit: 1,
-              type: course.type,
-              isDeleted: false
-            }))
-            setCourses(prevCourses => [...customCourses, ...prevCourses])
-            setNextCourseId(nextCourseId + currentUser.customCourses.length)
-          }
-
-          if (currentUser?.rankDataPoints && currentUser.rankDataPoints.length > 0) {
-            setRankDataPoints(currentUser.rankDataPoints.map((point, index) => ({
-              id: nextRankId + index,
-              gpa: Number.isFinite(point?.gpa) ? String(point.gpa) : '',
-              rank: Number.isFinite(point?.rank) ? String(point.rank) : ''
-            })))
-            setNextRankId(nextRankId + currentUser.rankDataPoints.length)
-          }
-
-          setDefaultGPAType(gpaTypeToUse)
-          setGpaType(gpaTypeToUse)
         }
       } catch (error) {
         console.error('Failed to load transcript:', error)
       } finally {
+        // The user's own rows don't depend on the transcript. Restoring them only
+        // after it loaded meant one failure showed an empty calculator, and the
+        // next edit saved over everything.
+        restoreSaved()
         setLoadingInitial(false)
       }
     }
@@ -199,7 +204,6 @@ export default function GPARankCalculator() {
       }
     }
 
-    setNextCourseId(id)
 
     if (transcriptGPA !== null) {
       sessionStorage.setItem('transcriptGPA', transcriptGPA.toString())
@@ -211,9 +215,11 @@ export default function GPARankCalculator() {
     const code = courseCode.toLowerCase()
     const name = courseName.toLowerCase()
 
-    if (code.startsWith('a') || name.includes('ap')) return 'AP'
-    if (name.includes('honors') || name.includes('kap')) return 'KAP'
-    if (name.includes('dual') || name.includes('college')) return 'DC'
+    // Whole words only: "ap" is also inside "Graphic Design" and "Capstone", and
+    // "a" starts "ART1". K-AP and Pre-AP come first, since they contain an "AP".
+    if (/\b(honors|k-?ap|pre-?ap|pap)\b/.test(name)) return 'KAP'
+    if (/^a\d/.test(code) || /\bap\b/.test(name)) return 'AP'
+    if (/\b(dual|college)\b/.test(name)) return 'DC'
     return ''
   }
 
@@ -252,7 +258,7 @@ export default function GPARankCalculator() {
   }
 
   // Next free `c-<n>` id, derived from the courses that actually exist. The old
-  // version read the `nextCourseId` STATE, which was still at its pre-transcript
+  // version read a `nextCourseId` STATE, which was still at its pre-transcript
   // value while the restored custom courses were being built — so the new id
   // collided with an existing one, the `courseExists` guard returned the list
   // unchanged, and "Add Course" silently did nothing.
@@ -295,7 +301,6 @@ export default function GPARankCalculator() {
     const updated = [newCourse, ...courses]
     setCourses(updated)
     persistCustomCourses(updated)
-    setNextCourseId(id + 1)
   }
 
   const updateCourse = (courseId, field, value) => {
@@ -522,7 +527,6 @@ export default function GPARankCalculator() {
     const updated = [...added, ...courses]
     setCourses(updated)
     persistCustomCourses(updated)
-    setNextCourseId(id)
   }
 
   return (

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/chart'
 import { categoryColor } from '@/components/custom/grades-stats'
 import { useCurrentUser } from '@/lib/store'
+import { parseNum } from '@/lib/insights'
 
 export const History = ({ selectedGrade, term }) => {
   const currentUser = useCurrentUser();
@@ -41,12 +42,12 @@ export const History = ({ selectedGrade, term }) => {
       const dataPoint = {
         time: loadDate,
         timestamp: entry.loadedAt,
-        Average: parseFloat(entry.average) || 0,
+        Average: parseNum(entry.average),
       };
 
       if (entry.categories) {
         Object.entries(entry.categories).forEach(([categoryName, categoryData]) => {
-          dataPoint[categoryName] = parseFloat(categoryData.percent) || 0;
+          dataPoint[categoryName] = parseNum(categoryData?.percent);
         });
       }
 

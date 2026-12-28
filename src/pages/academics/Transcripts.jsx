@@ -45,7 +45,7 @@ export default function Transcripts() {
   const groupedByYear = React.useMemo(() => {
     const groups = {}
     Object.entries(transcriptData).forEach(([key, entry]) => {
-      if (typeof entry !== 'object' || !entry.year || !entry.semester || !entry.data) {
+      if (!entry || typeof entry !== 'object' || !entry.year || !entry.semester || !entry.data) {
         return
       }
       const year = entry.year
